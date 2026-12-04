@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demandas ao Jurídico</title>
+  <link rel="stylesheet" href="/static/estilo.css">
+  <!-- Alpine.js 3.17.6, baixado de https://cdn.jsdelivr.net/npm/alpinejs@3.17.6/dist/cdn.min.js -->
+  <script>
+    function paginaInicial() {
+      return {
+        estadoBanco: "verificando",
+        async init() {
+          // Só é "conectado" com status 200 e corpo JSON confirmando; qualquer outra
+          // situação (outro status, corpo que não é JSON, erro de rede) é "indisponível".
+          try {
+            const resposta = await fetch("/api/saude", { cache: "no-store" });
+            const corpo = await resposta.json();
+            this.estadoBanco =
+              resposta.status === 200 && corpo.banco === "conectado" ? "conectado" : "indisponível";
+          } catch (erro) {
+            this.estadoBanco = "indisponível";
+          }
+        },
+      };
+    }
+  </script>
+  <script defer src="/static/vendor/alpine.min.js"></script>
+</head>
+<body x-data="paginaInicial()">
+  <main>
+    <h1>Demandas ao Jurídico</h1>
+    <p x-text="estadoBanco === 'verificando' ? 'Banco: verificando...' : 'Banco: ' + estadoBanco">Banco: verificando...</p>
+    <a href="/docs">Documentação da API</a>
+  </main>
+</body>
+</html>
