@@ -35,7 +35,7 @@ const ROTULOS_EVENTO = {
   status_alterado: "Status alterado",
   responsavel_alterado: "Responsável definido",
   prioridade_ajustada: "Prioridade ajustada",
-  complemento_solicitado: "Jurídico pediu complemento",
+  complemento_solicitado: "Jurídico pediu informações",
   complemento_respondido: "Solicitante respondeu",
   comentario: "Comentário",
 };

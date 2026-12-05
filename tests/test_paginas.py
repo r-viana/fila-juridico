@@ -16,6 +16,34 @@ def test_arquivos_estaticos_sao_servidos(cliente):
         assert cliente.get(caminho).status_code == 200, caminho
 
 
+def test_fontes_e_licenca_sao_servidas(cliente):
+    for peso in ("400", "700"):
+        for subconjunto in ("latin", "latin-ext"):
+            caminho = f"/static/vendor/fontes/atkinson-hyperlegible-{peso}-{subconjunto}.woff2"
+            resposta = cliente.get(caminho)
+
+            assert resposta.status_code == 200, caminho
+            assert resposta.content.startswith(b"wOF2"), caminho
+    licenca = cliente.get("/static/vendor/fontes/OFL.txt")
+
+    assert licenca.status_code == 200
+    assert "SIL OPEN FONT LICENSE" in licenca.text
+
+
+def test_front_nao_depende_do_google_fonts():
+    # Inclui static/vendor/: a fonte precisa sair do próprio servidor.
+    arquivos = [
+        arquivo
+        for arquivo in DIRETORIO_STATIC.rglob("*")
+        if arquivo.suffix in {".html", ".js", ".css"}
+    ]
+    assert arquivos
+    for arquivo in arquivos:
+        conteudo = arquivo.read_text(encoding="utf-8")
+        assert "googleapis" not in conteudo, arquivo.name
+        assert "gstatic" not in conteudo, arquivo.name
+
+
 def test_paginas_do_bloco_devolvem_html(cliente):
     for caminho in ("/login", "/admin", "/juridico", "/solicitante", "/solicitante/novo"):
         resposta = cliente.get(caminho)

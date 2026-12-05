@@ -9,250 +9,357 @@
   <script defer src="/static/js/juridico.js"></script>
   <script defer src="/static/vendor/alpine.min.js"></script>
 </head>
-<body x-data="paginaJuridico()">
-  <main x-show="usuario" x-cloak>
-    <header class="cabecalho">
-      <h1>Fila do Jurídico</h1>
-      <p>
-        Olá, <span x-text="usuario ? usuario.nome : ''"></span>
-        <button type="button" @click="atualizar()" :disabled="atualizando">Atualizar</button>
-        <button type="button" @click="sair()">Sair</button>
+<body class="com-menu" x-data="paginaJuridico()">
+  <div class="app" x-show="usuario" x-cloak>
+    <nav class="menu" aria-label="Filas">
+      <strong>Demandas ao Jurídico</strong>
+
+      <a href="#recebidos" :aria-current="listaAtual === 'recebidos' ? 'page' : false">
+        Recebidos
+        <span class="contagem" x-text="fila ? fila.contadores.recebidos : ''"></span>
+        <small class="atraso" x-show="fila && fila.contadores.recebidos_vencidos > 0"
+               x-text="fila ? contarVencidos(fila.contadores.recebidos_vencidos) : ''"></small>
+      </a>
+      <a href="#atendimento" :aria-current="listaAtual === 'atendimento' ? 'page' : false">
+        Em atendimento
+        <span class="contagem" x-text="fila ? fila.contadores.em_atendimento : ''"></span>
+        <small class="suave" x-show="fila && fila.contadores.aguardando > 0"
+               x-text="fila ? fila.contadores.aguardando + ' aguardando solicitante' : ''"></small>
+        <small class="atraso" x-show="fila && fila.contadores.em_atendimento_vencidos > 0"
+               x-text="fila ? contarVencidos(fila.contadores.em_atendimento_vencidos) : ''"></small>
+      </a>
+
+      <p class="quem suave">
+        <span x-text="usuario ? usuario.nome : ''"></span><br>
+        <button type="button" class="link" @click="sair()">Sair</button>
       </p>
-    </header>
+    </nav>
 
-    <p class="aviso" x-show="aviso" x-text="aviso"></p>
-    <p class="erro" x-show="avisoErro" x-text="avisoErro"></p>
-    <p x-show="carregando">Carregando...</p>
-    <p class="erro" x-show="erroCarga" x-text="erroCarga"></p>
+    <main class="conteudo">
+      <p class="aviso" role="status" x-show="aviso" x-text="aviso"></p>
+      <p class="erro" role="alert" x-show="avisoErro" x-text="avisoErro"></p>
+      <p class="erro" role="alert" x-show="erroCarga" x-text="erroCarga"></p>
+      <p x-show="carregando">Carregando...</p>
 
-    <template x-if="fila">
-      <section>
-        <div class="contadores">
-          <div class="contador"><strong x-text="fila.contadores.vencidos"></strong> Vencidos</div>
-          <div class="contador"><strong x-text="fila.contadores.vencem_hoje"></strong> Vencem hoje</div>
-          <div class="contador">
-            <strong x-text="fila.contadores.vencem_na_semana"></strong>
-            Próximos 7 dias (sem contar hoje)
-          </div>
-          <div class="contador"><strong x-text="fila.contadores.na_fila"></strong> Total na fila</div>
+      <!-- Lista. Fica só escondida na tela do pedido, para manter busca e filtros. -->
+      <section x-show="pedidoId === null">
+        <div class="titulo-pagina">
+          <h1 x-text="nomeDaLista"></h1>
+          <button type="button" @click="atualizar()" :disabled="atualizando">Atualizar</button>
         </div>
-        <p class="ajuda">Os quatro números acima não incluem os pedidos que aguardam o solicitante.</p>
-        <p x-text="'Aguardando solicitante: ' + fila.contadores.aguardando + ' (' + fila.contadores.aguardando_vencidos + ' vencidos)'"></p>
 
-        <button type="button" @click="mostrarRegra = !mostrarRegra"
-                :aria-expanded="mostrarRegra">Como a fila é ordenada</button>
-        <ul x-show="mostrarRegra">
-          <template x-for="(frase, indice) in fila.regra" :key="indice">
-            <li x-text="frase"></li>
-          </template>
-        </ul>
-
-        <p x-show="fila.secoes.length === 0">Nenhum pedido na fila.</p>
-      </section>
-    </template>
-
-    <template x-for="secao in secoes" :key="secao.codigo">
-      <section>
-        <h2 x-text="secao.titulo"></h2>
-        <template x-for="cartao in secao.pedidos" :key="cartao.id">
-          <article class="cartao" :class="{ 'atacar-agora': posicoes[cartao.id] === 1 }">
-            <p class="marca-atacar" x-show="posicoes[cartao.id] === 1">Atacar agora</p>
-            <h3>
-              <span x-show="posicoes[cartao.id]" x-text="posicoes[cartao.id] + 'º na fila ·'"></span>
-              <span x-text="'#' + cartao.id"></span>
-              <span x-text="cartao.titulo"></span>
-            </h3>
+        <template x-if="fila">
+          <div class="totais">
             <p>
-              <span x-text="cartao.tipo_rotulo"></span>
-              ·
-              <span x-text="cartao.solicitante_nome"></span>
-              <span x-text="cartao.solicitante_area ? '(' + ROTULOS_AREA[cartao.solicitante_area] + ')' : ''"></span>
+              Fila toda, sem contar os que aguardam o solicitante:
+              <span>Vencidos</span> <strong x-text="fila.contadores.vencidos"></strong>
+              <span>Vence hoje</span> <strong x-text="fila.contadores.vencem_hoje"></strong>
+              <span>Nesta semana (próximos 7 dias)</span> <strong x-text="fila.contadores.vencem_na_semana"></strong>
             </p>
-            <p>
-              <strong x-text="textoPrazo(cartao.dias_para_vencer)"></strong>
-              <span x-text="'· Prazo: ' + formatarData(cartao.data_limite)"></span>
-            </p>
-            <p>
-              <span class="selo" :class="'selo-' + cartao.faixa"
-                    x-text="ROTULOS_FAIXA_PRAZO[cartao.faixa] || cartao.faixa"></span>
-              <span class="selo selo-semana" x-show="cartao.vence_na_semana">Vence nesta semana</span>
-              <span class="selo-alerta" x-show="cartao.prazo_curto">Prazo curto solicitado</span>
-              <span class="selo selo-ajuste" x-show="cartao.ajuste"
-                    x-text="cartao.ajuste ? 'Ajustado: ' + cartao.ajuste.ajuste + ', por ' + cartao.ajuste.autor_nome + ' em ' + formatarDataHora(cartao.ajuste.criado_em) : ''"></span>
-            </p>
-            <p class="texto-livre" x-show="cartao.ajuste"
-               x-text="cartao.ajuste ? 'Motivo do ajuste: ' + cartao.ajuste.motivo : ''"></p>
-            <p>
-              <span class="selo" x-text="ROTULOS_STATUS[cartao.status] || cartao.status"></span>
-              <span x-text="cartao.responsavel_nome ? 'Responsável: ' + cartao.responsavel_nome + (cartao.sou_responsavel ? ' (você)' : '') : 'Aguardando atribuição'"></span>
-            </p>
-            <ul class="motivos">
-              <template x-for="(motivo, indice) in cartao.motivos" :key="indice">
-                <li x-text="motivo"></li>
-              </template>
-            </ul>
-            <p x-text="'Total: ' + cartao.pontos + ' pontos'"></p>
-
-            <button type="button" x-show="!cartao.responsavel_nome"
-                    :disabled="estados[cartao.id].enviando"
-                    @click="assumir(cartao.id, false)">Assumir</button>
-            <button type="button" @click="alternar(cartao.id)"
-                    x-text="abertos[cartao.id] ? 'Fechar' : 'Abrir'"></button>
-
-            <!-- Fora do bloco condicional: o erro continua visível quando o formulário some. -->
-            <p class="erro" x-show="estados[cartao.id].erro" x-text="estados[cartao.id].erro"></p>
-            <p class="erro" x-show="abertos[cartao.id] && errosDetalhe[cartao.id]"
-               x-text="errosDetalhe[cartao.id]"></p>
-
-            <template x-if="abertos[cartao.id] && detalhes[cartao.id]">
-              <div>
-                <h4>Respostas</h4>
-                <dl>
-                  <template x-for="(resposta, indice) in detalhes[cartao.id].respostas" :key="indice">
-                    <div>
-                      <dt x-text="resposta.rotulo"></dt>
-                      <dd class="texto-livre" x-text="resposta.valor"></dd>
-                    </div>
-                  </template>
-                  <template x-if="detalhes[cartao.id].faixa_valor_rotulo">
-                    <div>
-                      <dt>Faixa de valor</dt>
-                      <dd x-text="detalhes[cartao.id].faixa_valor_rotulo"></dd>
-                    </div>
-                  </template>
-                  <template x-if="detalhes[cartao.id].data_limite_solicitada">
-                    <div>
-                      <dt>Data pedida</dt>
-                      <dd x-text="formatarData(detalhes[cartao.id].data_limite_solicitada)"></dd>
-                    </div>
-                  </template>
-                  <template x-if="detalhes[cartao.id].justificativa_prazo_curto">
-                    <div>
-                      <dt>Justificativa do prazo curto</dt>
-                      <dd class="texto-livre" x-text="detalhes[cartao.id].justificativa_prazo_curto"></dd>
-                    </div>
-                  </template>
-                </dl>
-
-                <h4>Checklist confirmado na abertura</h4>
-                <ul>
-                  <template x-for="(texto, indice) in detalhes[cartao.id].checklist" :key="indice">
-                    <li x-text="texto"></li>
-                  </template>
-                </ul>
-
-                <template x-if="detalhes[cartao.id].anexos.length > 0">
-                  <div class="anexos">
-                    <h4>Anexos</h4>
-                    <ul>
-                      <template x-for="anexo in detalhes[cartao.id].anexos" :key="anexo.id">
-                        <li>
-                          <span x-text="anexo.campo_rotulo ? anexo.campo_rotulo + ': ' : ''"></span>
-                          <span x-text="anexo.nome"></span>
-                          <span x-text="'(' + formatarTamanho(anexo.tamanho_bytes) + ')'"></span>
-                          <button type="button" :disabled="baixando[anexo.id]"
-                                  @click="baixar(anexo)">Baixar</button>
-                          <span class="erro" x-show="errosDownload[anexo.id]"
-                                x-text="errosDownload[anexo.id]"></span>
-                        </li>
-                      </template>
-                    </ul>
-                  </div>
-                </template>
-
-                <h4>Linha do tempo</h4>
-                <ol class="linha-tempo">
-                  <template x-for="(evento, indice) in detalhes[cartao.id].eventos" :key="indice">
-                    <li>
-                      <span x-text="formatarDataHora(evento.criado_em)"></span>
-                      <strong x-text="descreverEvento(evento)"></strong>
-                      <span x-text="'por ' + evento.autor_nome"></span>
-                      <p class="texto-livre" x-show="evento.mensagem" x-text="evento.mensagem"></p>
-                    </li>
-                  </template>
-                </ol>
-
-                <!-- "Assumir" um pedido sem responsável já está no próprio cartão, acima. -->
-                <template x-if="pode(cartao.id, 'assumir_de_outro')">
-                  <div class="acao">
-                    <button type="button" :disabled="estados[cartao.id].enviando"
-                            @click="assumir(cartao.id, true)"
-                            x-text="'Assumir no lugar de ' + (cartao.responsavel_nome || 'outra pessoa')"></button>
-                  </div>
-                </template>
-
-                <template x-if="pode(cartao.id, 'pedir_complemento')">
-                  <div class="acao">
-                    <label>
-                      O que o solicitante precisa complementar?
-                      <textarea x-model="estados[cartao.id].complemento" rows="3" maxlength="4000"></textarea>
-                    </label>
-                    <span class="ajuda">O solicitante verá este texto.</span>
-                    <button type="button" :disabled="estados[cartao.id].enviando"
-                            @click="pedirComplemento(cartao.id)">Pedir complemento</button>
-                  </div>
-                </template>
-
-                <template x-if="pode(cartao.id, 'retomar_analise')">
-                  <div class="acao">
-                    <label>
-                      Por que a análise está sendo retomada?
-                      <textarea x-model="estados[cartao.id].retomada" rows="3" maxlength="4000"></textarea>
-                    </label>
-                    <span class="ajuda">O solicitante verá este texto.</span>
-                    <button type="button" :disabled="estados[cartao.id].enviando"
-                            @click="retomar(cartao.id)">Retomar análise</button>
-                  </div>
-                </template>
-
-                <template x-if="pode(cartao.id, 'concluir')">
-                  <div class="acao">
-                    <label>
-                      Mensagem de conclusão (opcional)
-                      <textarea x-model="estados[cartao.id].conclusao" rows="3" maxlength="4000"></textarea>
-                    </label>
-                    <span class="ajuda">O solicitante verá este texto.</span>
-                    <button type="button" :disabled="estados[cartao.id].enviando"
-                            @click="concluir(cartao.id)">Concluir</button>
-                  </div>
-                </template>
-
-                <template x-if="pode(cartao.id, 'ajustar_prioridade')">
-                  <div class="acao">
-                    <label>
-                      Motivo do ajuste de prioridade (mínimo de 10 caracteres)
-                      <textarea x-model="estados[cartao.id].motivo" rows="2" maxlength="1000"></textarea>
-                    </label>
-                    <span class="ajuda">O solicitante verá este texto.</span>
-                    <button type="button"
-                            :disabled="estados[cartao.id].enviando || ajusteAtual(cartao.id) === 'topo'"
-                            @click="ajustar(cartao.id, 'topo')">Topo da fila</button>
-                    <button type="button"
-                            :disabled="estados[cartao.id].enviando || ajusteAtual(cartao.id) === 'fim'"
-                            @click="ajustar(cartao.id, 'fim')">Fim da fila</button>
-                    <button type="button"
-                            :disabled="estados[cartao.id].enviando || ajusteAtual(cartao.id) === 'normal'"
-                            @click="ajustar(cartao.id, 'normal')">Voltar à regra</button>
-                  </div>
-                </template>
-
-                <template x-if="pode(cartao.id, 'cancelar')">
-                  <div class="acao">
-                    <label>
-                      Motivo do cancelamento (mínimo de 10 caracteres)
-                      <textarea x-model="estados[cartao.id].cancelamento" rows="2" maxlength="4000"></textarea>
-                    </label>
-                    <span class="ajuda">O solicitante verá este texto. O cancelamento não pode ser desfeito.</span>
-                    <button type="button" :disabled="estados[cartao.id].enviando"
-                            @click="cancelar(cartao.id)">Cancelar pedido</button>
-                  </div>
-                </template>
-              </div>
-            </template>
-          </article>
+            <p class="suave" x-show="fila.contadores.aguardando > 0"
+               x-text="'Aguardando solicitante, à parte: ' + fila.contadores.aguardando + ' (' + contarVencidos(fila.contadores.aguardando_vencidos) + ').'"></p>
+          </div>
         </template>
+
+        <p class="atacar-fora" x-show="atacarFora">
+          <strong>Atacar agora</strong>
+          <span x-text="atacarFora ? atacarFora.onde + ':' : ''"></span>
+          <button type="button" class="link" @click="abrirPedido(atacarFora.id)"
+                  x-text="atacarFora ? '#' + atacarFora.id + ' ' + atacarFora.titulo : ''"></button>
+        </p>
+
+        <div class="filtros">
+          <input type="search" aria-label="Buscar" x-model="busca"
+                 placeholder="Buscar por número, título, solicitante, área ou responsável">
+          <select aria-label="Tipo" x-model="filtroTipo">
+            <option value="">Todos os tipos</option>
+            <template x-for="rotulo in opcoesTipo" :key="rotulo">
+              <option :value="rotulo" x-text="rotulo"></option>
+            </template>
+          </select>
+          <select aria-label="Responsável" x-model="filtroResponsavel">
+            <option value="">Todos os responsáveis</option>
+            <option value="sem">Sem responsável</option>
+            <template x-for="opcao in opcoesResponsavel" :key="opcao.valor">
+              <option :value="opcao.valor" x-text="opcao.rotulo"></option>
+            </template>
+          </select>
+        </div>
+
+        <p class="suave" x-show="fila && filtrando">
+          <span x-text="'Mostrando ' + totalVisivel + ' de ' + totalDaLista + '.'"></span>
+          <button type="button" class="link" @click="limparFiltros()">Limpar busca e filtros</button>
+        </p>
+        <p x-show="fila && totalDaLista === 0" x-text="'Nenhum pedido em ' + nomeDaLista + '.'"></p>
+
+        <table class="tabela-fila" x-show="totalVisivel > 0">
+          <thead>
+            <tr>
+              <th scope="col">Prazo</th>
+              <th scope="col">Pedido</th>
+              <th scope="col">Solicitante</th>
+              <th scope="col">Responsável</th>
+              <th scope="col">Incluído em</th>
+            </tr>
+          </thead>
+          <template x-for="secao in secoesVisiveis" :key="secao.codigo">
+            <tbody>
+              <tr class="grupo">
+                <th colspan="5" scope="colgroup" x-text="secao.titulo"></th>
+              </tr>
+              <template x-for="cartao in secao.pedidos" :key="cartao.id">
+                <tr class="linha-pedido" :class="tomDoPrazo(cartao.faixa)" @click="abrirPedido(cartao.id)">
+                  <td class="prazo">
+                    <b x-text="destaquePrazo(cartao)"></b>
+                    <span class="suave" x-text="apoioPrazo(cartao)"></span>
+                  </td>
+                  <td>
+                    <button type="button" class="link titulo-pedido"
+                            x-text="'#' + cartao.id + ' ' + cartao.titulo"></button>
+                    <div class="suave">
+                      <span x-show="posicoes[cartao.id]" x-text="posicoes[cartao.id] + 'º na fila.'"></span>
+                      <span x-show="cartao.informacoes_pedidas_em"
+                            x-text="'Informações pedidas em ' + formatarDiaDoInstante(cartao.informacoes_pedidas_em) + '.'"></span>
+                      <span x-text="textoMotivos(cartao)"></span>
+                      <strong class="agora" x-show="posicoes[cartao.id] === 1">Atacar agora.</strong>
+                    </div>
+                    <div>
+                      <span class="marca atraso" x-show="cartao.prazo_curto">Prazo curto solicitado</span>
+                      <span class="marca perto" x-show="cartao.vence_na_semana">Vence nesta semana</span>
+                      <span class="marca" x-show="cartao.ajuste" x-text="textoAjuste(cartao.ajuste)"></span>
+                    </div>
+                    <div class="suave texto-livre" x-show="cartao.ajuste"
+                         x-text="cartao.ajuste ? 'Motivo do ajuste: ' + cartao.ajuste.motivo : ''"></div>
+                  </td>
+                  <td data-rotulo="Solicitante" x-text="textoSolicitante(cartao)"></td>
+                  <td data-rotulo="Responsável" x-text="textoResponsavel(cartao)"></td>
+                  <td data-rotulo="Incluído em" x-text="formatarInclusao(cartao.criado_em, fila.hoje)"></td>
+                </tr>
+              </template>
+            </tbody>
+          </template>
+        </table>
+
+        <div class="regra" x-show="fila">
+          <button type="button" class="link" @click="mostrarRegra = !mostrarRegra"
+                  :aria-expanded="mostrarRegra">Como a fila é ordenada</button>
+          <ul x-show="mostrarRegra">
+            <li>A posição é da fila toda, somando Recebidos e Em atendimento.</li>
+            <template x-for="(frase, indice) in (fila ? fila.regra : [])" :key="indice">
+              <li x-text="frase"></li>
+            </template>
+          </ul>
+        </div>
       </section>
-    </template>
-  </main>
+
+      <!-- Um bloco por pedido aberto: os campos ficam presos ao id com que foram criados. -->
+      <template x-for="id in idsAbertos" :key="id">
+        <section>
+          <div class="titulo-pagina">
+            <div>
+              <a href="#recebidos" x-show="listaAtual === 'recebidos'">Voltar para Recebidos</a>
+              <a href="#atendimento" x-show="listaAtual === 'atendimento'">Voltar para Em atendimento</a>
+            </div>
+            <button type="button" @click="atualizar()" :disabled="atualizando">Atualizar</button>
+          </div>
+
+          <p class="erro" role="alert" x-show="errosDetalhe[id]" x-text="errosDetalhe[id]"></p>
+          <p x-show="!detalhes[id] && !errosDetalhe[id]">Carregando o pedido...</p>
+
+          <template x-if="detalhes[id]">
+            <div>
+              <div class="cabeca-pedido">
+                <div>
+                  <h1 x-text="'#' + id + ' ' + detalhes[id].titulo"></h1>
+                  <p class="suave" x-text="resumoDoPedido(detalhes[id])"></p>
+                </div>
+                <p class="prazo-pedido" :class="cartaoDoPedido(id) ? tomDoPrazo(cartaoDoPedido(id).faixa) : ''">
+                  <strong x-show="cartaoDoPedido(id)"
+                          x-text="cartaoDoPedido(id) ? textoPrazo(cartaoDoPedido(id).dias_para_vencer) : ''"></strong>
+                  <br x-show="cartaoDoPedido(id)">
+                  <span x-text="'Prazo ' + formatarData(detalhes[id].data_limite)"></span>
+                </p>
+              </div>
+
+              <p class="aviso" role="status" x-show="avisoForaDaFila(id)" x-text="avisoForaDaFila(id)"></p>
+
+              <div class="barra-acoes" x-show="detalhes[id] && detalhes[id].acoes.length > 0">
+                <button type="button" class="principal" x-show="pode(id, 'assumir')"
+                        :disabled="estados[id].enviando" @click="assumir(id, false)">Assumir</button>
+                <button type="button" x-show="pode(id, 'assumir_de_outro')"
+                        :disabled="estados[id].enviando" @click="assumir(id, true)"
+                        x-text="'Assumir no lugar de ' + (detalhes[id] && detalhes[id].responsavel_nome || 'outra pessoa')"></button>
+                <button type="button" class="principal" x-show="pode(id, 'pedir_complemento')"
+                        :aria-expanded="formularioAberto(id, 'pedir_complemento')"
+                        @click="alternarFormulario(id, 'pedir_complemento')">Pedir informações</button>
+                <button type="button" class="principal" x-show="pode(id, 'retomar_analise')"
+                        :aria-expanded="formularioAberto(id, 'retomar_analise')"
+                        @click="alternarFormulario(id, 'retomar_analise')">Retomar análise</button>
+                <button type="button" x-show="pode(id, 'concluir')"
+                        :aria-expanded="formularioAberto(id, 'concluir')"
+                        @click="alternarFormulario(id, 'concluir')">Concluir</button>
+                <button type="button" x-show="pode(id, 'ajustar_prioridade')"
+                        :aria-expanded="formularioAberto(id, 'ajustar_prioridade')"
+                        @click="alternarFormulario(id, 'ajustar_prioridade')">Ajustar prioridade</button>
+                <button type="button" x-show="pode(id, 'cancelar')"
+                        :aria-expanded="formularioAberto(id, 'cancelar')"
+                        @click="alternarFormulario(id, 'cancelar')">Cancelar pedido</button>
+              </div>
+
+              <!-- Fora dos formulários: o erro continua visível quando um deles some. -->
+              <p class="erro" role="alert" x-show="estados[id].erro" x-text="estados[id].erro"></p>
+
+              <div class="formulario-acao" x-show="formularioAberto(id, 'pedir_complemento')">
+                <label>
+                  Quais informações o solicitante precisa enviar?
+                  <textarea x-model="estados[id].complemento" maxlength="4000"></textarea>
+                </label>
+                <span class="ajuda">O solicitante verá este texto.</span>
+                <button type="button" :disabled="estados[id].enviando"
+                        @click="pedirInformacoes(id)">Pedir informações</button>
+              </div>
+
+              <div class="formulario-acao" x-show="formularioAberto(id, 'retomar_analise')">
+                <label>
+                  Por que a análise está sendo retomada?
+                  <textarea x-model="estados[id].retomada" maxlength="4000"></textarea>
+                </label>
+                <span class="ajuda">O solicitante verá este texto.</span>
+                <button type="button" :disabled="estados[id].enviando"
+                        @click="retomar(id)">Retomar análise</button>
+              </div>
+
+              <div class="formulario-acao" x-show="formularioAberto(id, 'concluir')">
+                <label>
+                  Mensagem de conclusão (opcional)
+                  <textarea x-model="estados[id].conclusao" maxlength="4000"></textarea>
+                </label>
+                <span class="ajuda">O solicitante verá este texto.</span>
+                <button type="button" :disabled="estados[id].enviando"
+                        @click="concluir(id)">Concluir</button>
+              </div>
+
+              <div class="formulario-acao" x-show="formularioAberto(id, 'ajustar_prioridade')">
+                <label>
+                  Motivo do ajuste de prioridade (mínimo de 10 caracteres)
+                  <textarea x-model="estados[id].motivo" maxlength="1000"></textarea>
+                </label>
+                <span class="ajuda">O solicitante verá este texto.</span>
+                <div class="botoes">
+                  <button type="button" :disabled="estados[id].enviando || ajusteAtual(id) === 'topo'"
+                          @click="ajustar(id, 'topo')">Topo da fila</button>
+                  <button type="button" :disabled="estados[id].enviando || ajusteAtual(id) === 'fim'"
+                          @click="ajustar(id, 'fim')">Fim da fila</button>
+                  <button type="button" :disabled="estados[id].enviando || ajusteAtual(id) === 'normal'"
+                          @click="ajustar(id, 'normal')">Voltar à regra</button>
+                </div>
+              </div>
+
+              <div class="formulario-acao" x-show="formularioAberto(id, 'cancelar')">
+                <label>
+                  Motivo do cancelamento (mínimo de 10 caracteres)
+                  <textarea x-model="estados[id].cancelamento" maxlength="4000"></textarea>
+                </label>
+                <span class="ajuda">O solicitante verá este texto. O cancelamento não pode ser desfeito.</span>
+                <button type="button" class="botao-perigo" :disabled="estados[id].enviando"
+                        @click="cancelar(id)">Cancelar pedido</button>
+              </div>
+
+              <div class="colunas">
+                <div>
+                  <h2>Dados do pedido</h2>
+                  <dl>
+                    <template x-for="(resposta, indice) in (detalhes[id] ? detalhes[id].respostas : [])" :key="indice">
+                      <div style="display: contents">
+                        <dt x-text="resposta.rotulo"></dt>
+                        <dd class="texto-livre" x-text="resposta.valor"></dd>
+                      </div>
+                    </template>
+                    <template x-if="detalhes[id] && detalhes[id].faixa_valor_rotulo">
+                      <div style="display: contents">
+                        <dt>Faixa de valor</dt>
+                        <dd x-text="detalhes[id]?.faixa_valor_rotulo"></dd>
+                      </div>
+                    </template>
+                    <template x-if="detalhes[id] && detalhes[id].data_limite_solicitada">
+                      <div style="display: contents">
+                        <dt>Data pedida</dt>
+                        <dd x-text="formatarData(detalhes[id]?.data_limite_solicitada)"></dd>
+                      </div>
+                    </template>
+                    <template x-if="detalhes[id] && detalhes[id].justificativa_prazo_curto">
+                      <div style="display: contents">
+                        <dt>Justificativa do prazo curto</dt>
+                        <dd class="texto-livre" x-text="detalhes[id]?.justificativa_prazo_curto"></dd>
+                      </div>
+                    </template>
+                  </dl>
+
+                  <h2>Confirmado pelo solicitante</h2>
+                  <ul>
+                    <template x-for="(texto, indice) in (detalhes[id] ? detalhes[id].checklist : [])" :key="indice">
+                      <li x-text="texto"></li>
+                    </template>
+                  </ul>
+
+                  <h2>Anexos</h2>
+                  <p class="suave" x-show="detalhes[id] && detalhes[id].anexos.length === 0">Nenhum anexo.</p>
+                  <ul class="anexos">
+                    <template x-for="anexo in (detalhes[id] ? detalhes[id].anexos : [])" :key="anexo.id">
+                      <li>
+                        <span x-text="anexo.campo_rotulo ? anexo.campo_rotulo + ': ' : ''"></span>
+                        <button type="button" class="link" :disabled="baixando[anexo.id]"
+                                :aria-label="'Baixar ' + anexo.nome"
+                                @click="baixar(anexo)" x-text="anexo.nome"></button>
+                        <span class="suave" x-text="formatarTamanho(anexo.tamanho_bytes)"></span>
+                        <span class="erro" x-show="errosDownload[anexo.id]"
+                              x-text="errosDownload[anexo.id]"></span>
+                      </li>
+                    </template>
+                  </ul>
+
+                  <template x-if="cartaoDoPedido(id)">
+                    <div>
+                      <h2>Posição na fila</h2>
+                      <p>
+                        <span x-text="posicoes[id] ? posicoes[id] + 'º na fila.' : 'Aguardando o solicitante, fora da ordem de atendimento.'"></span>
+                        <strong class="agora" x-show="posicoes[id] === 1">Atacar agora.</strong>
+                      </p>
+                      <p x-text="'Total: ' + (cartaoDoPedido(id)?.pontos ?? '') + ' pontos'"></p>
+                      <ul>
+                        <template x-for="(motivo, indice) in (cartaoDoPedido(id)?.motivos || [])" :key="indice">
+                          <li x-text="motivo"></li>
+                        </template>
+                      </ul>
+                    </div>
+                  </template>
+                  <template x-if="detalhes[id] && detalhes[id].ajuste">
+                    <div>
+                      <p x-text="textoAjuste(detalhes[id]?.ajuste)"></p>
+                      <p class="texto-livre" x-text="'Motivo do ajuste: ' + (detalhes[id]?.ajuste?.motivo || '')"></p>
+                    </div>
+                  </template>
+                </div>
+
+                <div>
+                  <h2>Histórico</h2>
+                  <ol class="historico">
+                    <template x-for="(evento, indice) in (detalhes[id] ? detalhes[id].eventos : [])" :key="indice">
+                      <li>
+                        <strong x-text="descreverEvento(evento)"></strong>
+                        <span x-text="'por ' + evento.autor_nome"></span>
+                        <div class="suave" x-text="formatarDataHora(evento.criado_em)"></div>
+                        <div class="texto-livre" x-show="evento.mensagem" x-text="evento.mensagem"></div>
+                      </li>
+                    </template>
+                  </ol>
+                </div>
+              </div>
+            </div>
+          </template>
+        </section>
+      </template>
+    </main>
+  </div>
 </body>
 </html>

@@ -1,8 +1,79 @@
+/* Atkinson Hyperlegible, licença OFL em static/vendor/fontes/OFL.txt. */
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/vendor/fontes/atkinson-hyperlegible-400-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/vendor/fontes/atkinson-hyperlegible-400-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/static/vendor/fontes/atkinson-hyperlegible-700-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/static/vendor/fontes/atkinson-hyperlegible-700-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --base: #f1f4f6;
+  --linha: #d8dfe5;
+  --tinta: #16232f;
+  --suave: #55646f;
+  --acao: #12527a;
+  --atraso: #a8261d;
+  --perto: #8a5300;
+}
+
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 0.9375rem/1.5 "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--tinta);
+  background: #fff;
   max-width: 48rem;
   margin: 0 auto;
   padding: 1rem;
+}
+
+a {
+  color: var(--acao);
+}
+
+:focus-visible {
+  outline: 3px solid var(--acao);
+  outline-offset: 2px;
+}
+
+/* :where não soma especificidade: as regras de cada formulário continuam valendo. */
+button,
+select,
+textarea,
+input:where(:not([type="checkbox"], [type="radio"], [type="file"])) {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--linha);
+  border-radius: 4px;
+  background-color: #fff;
+  padding: 0.4rem 0.7rem;
 }
 
 [x-cloak] {
@@ -83,13 +154,30 @@ body {
 }
 
 button {
-  padding: 0.3rem 0.8rem;
   cursor: pointer;
 }
 
+button.principal {
+  background: var(--acao);
+  border-color: var(--acao);
+  color: #fff;
+}
+
 button:disabled {
+  background: var(--base);
+  border-color: var(--linha);
+  color: var(--suave);
   cursor: default;
-  opacity: 0.6;
+}
+
+/* Botão com aparência de link: para o que só navega ou baixa. */
+button.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--acao);
+  text-align: left;
+  text-decoration: underline;
 }
 
 .cartao {
@@ -233,4 +321,424 @@ button:disabled {
 .botao-perigo {
   border: 1px solid #a00;
   color: #a00;
+}
+
+.suave {
+  color: var(--suave);
+}
+
+/* ------------------------------------------------------------------ Tela com menu lateral */
+
+body.com-menu {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.app *,
+.app *::before {
+  box-sizing: border-box;
+}
+
+.app p,
+.app h1,
+.app h2 {
+  margin: 0;
+}
+
+.app h1 {
+  font-size: 1.6rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.app h2 {
+  font-size: 1rem;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.25rem 0.75rem;
+  background: var(--base);
+  border-right: 1px solid var(--linha);
+}
+
+.menu > strong {
+  padding: 0 0.6rem 1rem;
+}
+
+.menu a {
+  display: block;
+  padding: 0.5rem 0.6rem;
+  border-radius: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.menu a[aria-current="page"] {
+  background: #fff;
+  font-weight: 700;
+  box-shadow: inset 3px 0 var(--acao);
+}
+
+.menu a .contagem {
+  float: right;
+}
+
+.menu a small {
+  display: block;
+  font-weight: 400;
+}
+
+.menu a small.atraso {
+  color: var(--atraso);
+}
+
+.menu .quem {
+  margin-top: auto;
+  padding: 0 0.6rem;
+}
+
+.conteudo {
+  min-width: 0;
+  padding: 1.5rem 2rem 3rem;
+}
+
+.conteudo > .aviso,
+.conteudo > .erro {
+  margin-bottom: 0.75rem;
+}
+
+.titulo-pagina {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.totais {
+  margin-top: 0.5rem;
+}
+
+.totais strong {
+  margin-right: 0.75rem;
+}
+
+.conteudo .atacar-fora {
+  margin-top: 0.5rem;
+  color: var(--atraso);
+}
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.filtros input {
+  flex: 1;
+  min-width: 16rem;
+}
+
+.filtros select {
+  max-width: 100%;
+}
+
+.tabela-fila {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1rem;
+}
+
+.tabela-fila th {
+  padding: 0.5rem 0.6rem;
+  border-bottom: 2px solid var(--tinta);
+  color: var(--suave);
+  font-size: 0.85rem;
+  font-weight: 400;
+  text-align: left;
+}
+
+.tabela-fila td {
+  padding: 0.7rem 0.6rem;
+  border-bottom: 1px solid var(--linha);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.tabela-fila tr.linha-pedido {
+  cursor: pointer;
+}
+
+.tabela-fila th:last-child,
+.tabela-fila tr.linha-pedido td:last-child {
+  white-space: nowrap;
+}
+
+.tabela-fila tr.linha-pedido:hover td {
+  background: #f8fafb;
+}
+
+.tabela-fila tr.grupo th {
+  padding: 0.35rem 0.6rem;
+  border-bottom: 1px solid var(--linha);
+  background: var(--base);
+  color: var(--tinta);
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.tabela-fila td.prazo {
+  width: 7.5rem;
+  border-left: 4px solid var(--linha);
+  overflow-wrap: normal;
+}
+
+.tabela-fila td.prazo b {
+  display: block;
+  font-size: 1.2rem;
+  line-height: 1.2;
+}
+
+.tabela-fila tr.atraso td.prazo {
+  border-left-color: var(--atraso);
+}
+
+.tabela-fila tr.atraso td.prazo b {
+  color: var(--atraso);
+}
+
+.tabela-fila tr.perto td.prazo {
+  border-left-color: var(--perto);
+}
+
+.tabela-fila tr.perto td.prazo b {
+  color: var(--perto);
+}
+
+.titulo-pedido {
+  font-weight: 700;
+}
+
+.agora {
+  color: var(--atraso);
+}
+
+/* A cor nunca é o único sinal: toda marca tem texto. */
+.marca {
+  display: inline-block;
+  margin-right: 0.25rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--linha);
+  border-radius: 3px;
+  font-size: 0.85rem;
+}
+
+.marca.perto {
+  border-color: var(--perto);
+  color: var(--perto);
+}
+
+.marca.atraso {
+  border-color: var(--atraso);
+  color: var(--atraso);
+}
+
+.regra {
+  margin-top: 1.5rem;
+}
+
+.cabeca-pedido {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin: 0.75rem 0;
+}
+
+.prazo-pedido {
+  flex-shrink: 0;
+}
+
+.prazo-pedido.atraso {
+  color: var(--atraso);
+}
+
+.prazo-pedido.perto {
+  color: var(--perto);
+}
+
+.barra-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+  border-block: 1px solid var(--linha);
+}
+
+.barra-acoes button[aria-expanded="true"] {
+  box-shadow: inset 0 -3px var(--tinta);
+}
+
+.formulario-acao {
+  max-width: 40rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--linha);
+}
+
+.formulario-acao textarea {
+  display: block;
+  width: 100%;
+  min-height: 4.5rem;
+  margin: 0.25rem 0;
+}
+
+.formulario-acao .botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.colunas {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 2.5rem;
+  margin-top: 1.25rem;
+}
+
+.colunas dl {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0.35rem 1rem;
+  margin: 0.6rem 0 1.5rem;
+}
+
+.colunas dt {
+  color: var(--suave);
+}
+
+.colunas dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.colunas ul {
+  margin: 0.6rem 0 1.5rem;
+  padding-left: 1.1rem;
+}
+
+.colunas ul.anexos {
+  padding: 0;
+  list-style: none;
+}
+
+.historico {
+  margin: 0.6rem 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.historico li {
+  padding: 0 0 0.9rem 0.8rem;
+  border-left: 2px solid var(--linha);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 800px) {
+  .app {
+    display: block;
+  }
+
+  .menu {
+    border-right: 0;
+    border-bottom: 1px solid var(--linha);
+  }
+
+  .menu > strong {
+    padding-bottom: 0.25rem;
+  }
+
+  .menu .quem {
+    margin-top: 0.5rem;
+  }
+
+  .conteudo {
+    padding: 1rem;
+  }
+
+  .colunas {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .colunas dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .colunas dd {
+    margin-bottom: 0.5rem;
+  }
+
+  .cabeca-pedido {
+    flex-direction: column;
+  }
+
+  .filtros input {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  /* No celular cada linha da fila vira um bloco, com o nome da coluna antes do valor. */
+  .tabela-fila,
+  .tabela-fila tbody,
+  .tabela-fila tr,
+  .tabela-fila th,
+  .tabela-fila td {
+    display: block;
+  }
+
+  .tabela-fila thead {
+    display: none;
+  }
+
+  .tabela-fila tr.linha-pedido {
+    padding: 0.7rem 0;
+    border-left: 4px solid var(--linha);
+    border-bottom: 1px solid var(--linha);
+  }
+
+  .tabela-fila tr.atraso {
+    border-left-color: var(--atraso);
+  }
+
+  .tabela-fila tr.perto {
+    border-left-color: var(--perto);
+  }
+
+  .tabela-fila tr.linha-pedido td,
+  .tabela-fila td.prazo {
+    width: auto;
+    padding: 0.1rem 0.6rem;
+    border: 0;
+  }
+
+  .tabela-fila td.prazo b {
+    display: inline;
+    margin-right: 0.35rem;
+  }
+
+  .tabela-fila td[data-rotulo]::before {
+    content: attr(data-rotulo) ": ";
+    color: var(--suave);
+  }
 }

@@ -1,10 +1,10 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import event, func, select
 
 from app.modelos import Evento, Pedido
-from conftest import CABECALHO_APP, entrar
+from conftest import AGORA_FIXO, CABECALHO_APP, entrar
 
 
 @pytest.fixture
@@ -104,6 +104,10 @@ def test_secoes_ordem_e_contadores(cenario, inserir_pedido):
         "na_fila": 8,
         "aguardando": 2,
         "aguardando_vencidos": 1,
+        "recebidos": 7,
+        "recebidos_vencidos": 1,
+        "em_atendimento": 3,
+        "em_atendimento_vencidos": 2,
     }
     todos = cartoes(fila)
     assert todos["adiado vencido"]["faixa"] == "vencido"
@@ -235,8 +239,11 @@ def test_numero_de_consultas_nao_cresce_com_a_fila(cenario, inserir_pedido, moto
             dias=numero,
         )
     com_seis = medir()
+    inserir_pedido(solicitante, status="aguardando_solicitante", responsavel=juridico)
+    inserir_pedido(solicitante)
+    com_outras_situacoes = medir()
 
-    assert com_um == com_seis
+    assert com_um == com_seis == com_outras_situacoes
 
 
 def test_ordem_dentro_da_faixa_considera_o_tempo_parado(cenario, inserir_pedido):
@@ -245,3 +252,62 @@ def test_ordem_dentro_da_faixa_considera_o_tempo_parado(cenario, inserir_pedido)
     inserir_pedido(solicitante, titulo="parado", dias=12, aberto_ha=3)
 
     assert titulos_por_secao(obter_fila(cliente)) == {"em_breve": ["parado", "recente"]}
+
+
+def instante(texto):
+    # O SQLite dos testes devolve datetime sem fuso.
+    return datetime.fromisoformat(texto).replace(tzinfo=None)
+
+
+def test_cartao_informa_quando_foi_incluido_e_quando_pediram_informacoes(
+    cenario, inserir_pedido, monkeypatch
+):
+    cliente, solicitante, juridico = cenario
+    pedido_id = inserir_pedido(
+        solicitante, status="em_analise", responsavel=juridico, aberto_ha=3
+    )
+    incluido_em = (AGORA_FIXO - timedelta(days=3)).replace(tzinfo=None)
+
+    def mudar(status, momento):
+        monkeypatch.setattr("app.servicos.datas.agora_utc", lambda: momento)
+        resposta = cliente.post(
+            f"/api/pedidos/{pedido_id}/status",
+            json={"status": status, "mensagem": "Mensagem de teste da fila."},
+            headers=CABECALHO_APP,
+        )
+        assert resposta.status_code == 200
+
+    cartao = obter_fila(cliente)["secoes"][0]["pedidos"][0]
+    assert instante(cartao["criado_em"]) == incluido_em
+    assert cartao["informacoes_pedidas_em"] is None
+
+    mudar("aguardando_solicitante", AGORA_FIXO)
+    mudar("em_analise", AGORA_FIXO + timedelta(minutes=1))
+    assert obter_fila(cliente)["secoes"][0]["pedidos"][0]["informacoes_pedidas_em"] is None
+
+    mudar("aguardando_solicitante", AGORA_FIXO + timedelta(minutes=2))
+    cartao = obter_fila(cliente)["secoes"][0]["pedidos"][0]
+    assert instante(cartao["informacoes_pedidas_em"]) == (
+        AGORA_FIXO + timedelta(minutes=2)
+    ).replace(tzinfo=None)
+    assert instante(cartao["criado_em"]) == incluido_em
+
+
+def test_totais_dos_menus_separam_recebidos_de_em_atendimento(cenario, inserir_pedido):
+    cliente, solicitante, juridico = cenario
+    inserir_pedido(solicitante, dias=-1)
+    inserir_pedido(solicitante, dias=-1)
+    inserir_pedido(solicitante, dias=3)
+    inserir_pedido(solicitante, dias=5, status="em_analise", responsavel=juridico)
+    inserir_pedido(solicitante, dias=-4, status="aguardando_solicitante")
+    inserir_pedido(solicitante, dias=-4, status="concluida")
+
+    contadores = obter_fila(cliente)["contadores"]
+
+    assert contadores["recebidos"] == 3
+    assert contadores["recebidos_vencidos"] == 2
+    assert contadores["em_atendimento"] == 2
+    assert contadores["em_atendimento_vencidos"] == 1
+    # A linha de totais da tela continua sem quem aguarda o solicitante.
+    assert contadores["vencidos"] == 2
+    assert contadores["na_fila"] == 4

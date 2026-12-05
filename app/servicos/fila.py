@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -17,6 +17,16 @@ def _ultima_movimentacao(pedido: Pedido) -> date:
         evento.criado_em for evento in pedido.eventos if evento.tipo != "prioridade_ajustada"
     ]
     return datas.data_local(max(momentos, default=pedido.criado_em))
+
+
+def _informacoes_pedidas_em(pedido: Pedido) -> datetime | None:
+    if pedido.status != "aguardando_solicitante":
+        return None
+    # Os eventos vêm em ordem cronológica: vale o pedido de informações mais recente.
+    for evento in reversed(pedido.eventos):
+        if evento.tipo == "complemento_solicitado":
+            return evento.criado_em
+    return None
 
 
 def _avaliar_pedido(pedido: Pedido, hoje: date) -> prioridade.Avaliacao:
@@ -53,6 +63,8 @@ def _montar_cartao(pedido: Pedido, avaliacao: prioridade.Avaliacao, usuario_id: 
         motivos=avaliacao.motivos,
         dias_parado=avaliacao.dias_parado,
         ajuste=montar_ajuste(pedido),
+        criado_em=pedido.criado_em,
+        informacoes_pedidas_em=_informacoes_pedidas_em(pedido),
     )
 
 
@@ -115,6 +127,8 @@ def montar_fila(sessao: Session, usuario: Usuario) -> RespostaFila:
         if pares
     ]
 
+    recebidos = [par for par in avaliados if par[0].status == "recebida"]
+    em_atendimento = [par for par in avaliados if par[0].status != "recebida"]
     contadores = ContadoresFila(
         vencidos=sum(1 for _, avaliacao in ativos if avaliacao.faixa == "vencido"),
         vencem_hoje=sum(1 for _, avaliacao in ativos if avaliacao.faixa == "vence_hoje"),
@@ -122,6 +136,12 @@ def montar_fila(sessao: Session, usuario: Usuario) -> RespostaFila:
         na_fila=len(ativos),
         aguardando=len(aguardando),
         aguardando_vencidos=sum(1 for _, avaliacao in aguardando if avaliacao.faixa == "vencido"),
+        recebidos=len(recebidos),
+        recebidos_vencidos=sum(1 for _, avaliacao in recebidos if avaliacao.faixa == "vencido"),
+        em_atendimento=len(em_atendimento),
+        em_atendimento_vencidos=sum(
+            1 for _, avaliacao in em_atendimento if avaliacao.faixa == "vencido"
+        ),
     )
     return RespostaFila(
         hoje=hoje, contadores=contadores, secoes=secoes, regra=prioridade.descrever_regra()

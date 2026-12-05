@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel
 
@@ -25,6 +25,9 @@ class CartaoFila(BaseModel):
     motivos: list[str]
     dias_parado: int
     ajuste: AjustePublico | None
+    criado_em: datetime
+    # Só preenchido enquanto o pedido aguarda o solicitante.
+    informacoes_pedidas_em: datetime | None
 
 
 class SecaoFila(BaseModel):
@@ -41,6 +44,11 @@ class ContadoresFila(BaseModel):
     na_fila: int
     aguardando: int
     aguardando_vencidos: int
+    # Totais dos menus da tela. "Em atendimento" inclui os que aguardam o solicitante.
+    recebidos: int
+    recebidos_vencidos: int
+    em_atendimento: int
+    em_atendimento_vencidos: int
 
 
 class RespostaFila(BaseModel):
