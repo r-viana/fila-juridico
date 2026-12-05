@@ -10,143 +10,148 @@
   <script defer src="/static/vendor/alpine.min.js"></script>
 </head>
 <body x-data="paginaNovoPedido()">
-  <main x-show="usuario" x-cloak>
-    <header class="cabecalho">
-      <h1>Novo pedido ao Jurídico</h1>
-      <p>
-        <a href="/solicitante">Voltar para Meus pedidos</a>
-        <button type="button" @click="sair()">Sair</button>
+  <div class="app" x-show="usuario" x-cloak>
+    <nav class="menu" aria-label="Páginas">
+      <strong>Demandas ao Jurídico</strong>
+
+      <a href="/solicitante">Meus pedidos</a>
+      <a href="/solicitante/novo" aria-current="page">Novo pedido</a>
+
+      <p class="quem suave">
+        <span x-text="usuario ? usuario.nome : ''"></span><br>
+        <span x-text="usuario && usuario.area ? ROTULOS_AREA[usuario.area] : ''"></span><br>
+        <button type="button" class="link" @click="sair()">Sair</button>
       </p>
-    </header>
+    </nav>
 
-    <p x-show="carregando">Carregando...</p>
-    <p class="erro" x-show="erroCarga" x-text="erroCarga"></p>
+    <main class="conteudo">
+      <h1>Novo pedido ao Jurídico</h1>
 
-    <section x-show="tipos.length > 0">
-      <h2>Qual é o tipo de demanda?</h2>
-      <template x-for="item in tipos" :key="item.codigo">
-        <label class="cartao" :class="{ destaque: codigoTipo === item.codigo }">
-          <input type="radio" name="tipo" :value="item.codigo"
-                 :checked="codigoTipo === item.codigo" @change="escolherTipo(item.codigo)">
-          <strong x-text="item.rotulo"></strong>
-          <span class="ajuda" x-text="item.descricao"></span>
-          <span class="ajuda" x-text="'Prazo padrão: ' + item.prazo_padrao_dias + ' dias'"></span>
-        </label>
-      </template>
-    </section>
+      <p x-show="carregando">Carregando...</p>
+      <p class="erro" role="alert" x-show="erroCarga" x-text="erroCarga"></p>
 
-    <template x-if="tipo">
-      <section>
-        <h2 x-text="tipo.rotulo"></h2>
-        <form class="formulario" @submit.prevent="enviar()">
-          <label>
-            Resumo do pedido *
-            <input type="text" x-model="titulo" maxlength="120">
-            <span class="erro" x-show="erroDe('titulo')" x-text="erroDe('titulo')"></span>
+      <section class="formulario" x-show="tipos.length > 0">
+        <h2 class="bloco">Qual é o tipo de demanda?</h2>
+        <template x-for="item in tipos" :key="item.codigo">
+          <label class="marcacao opcao" :class="{ escolhida: codigoTipo === item.codigo }">
+            <input type="radio" name="tipo" :value="item.codigo"
+                   :checked="codigoTipo === item.codigo" @change="escolherTipo(item.codigo)">
+            <span>
+              <strong x-text="item.rotulo"></strong>
+              <span class="ajuda" x-text="item.descricao"></span>
+              <span class="ajuda" x-text="'Prazo padrão: ' + item.prazo_padrao_dias + ' dias'"></span>
+            </span>
           </label>
+        </template>
+      </section>
 
-          <template x-for="campo in tipo.campos" :key="tipo.codigo + '.' + campo.codigo">
-            <div class="campo">
-              <label :for="'campo-' + campo.codigo"
-                     x-text="campo.rotulo + (campo.obrigatorio ? ' *' : '')"></label>
-
-              <template x-if="campo.tipo === 'texto' || campo.tipo === 'cnpj'">
-                <input type="text" :id="'campo-' + campo.codigo" x-model="respostas[campo.codigo]"
-                       :maxlength="campo.tipo === 'cnpj' ? 30 : 200">
-              </template>
-
-              <template x-if="campo.tipo === 'texto_longo'">
-                <textarea :id="'campo-' + campo.codigo" x-model="respostas[campo.codigo]"
-                          rows="4" maxlength="4000"></textarea>
-              </template>
-
-              <template x-if="campo.tipo === 'selecao'">
-                <select :id="'campo-' + campo.codigo" x-model="respostas[campo.codigo]">
-                  <option value="">Selecione</option>
-                  <template x-for="opcao in campo.opcoes" :key="opcao.codigo">
-                    <option :value="opcao.codigo" x-text="opcao.rotulo"></option>
-                  </template>
-                </select>
-              </template>
-
-              <template x-if="campo.tipo === 'arquivo'">
-                <div>
-                  <input type="file" :id="'campo-' + campo.codigo" x-ref="arquivo"
-                         :accept="regrasAnexo.extensoes.join(',')" @change="escolherArquivo($event)">
-                  <p class="ajuda" x-show="arquivoInfo"
-                     x-text="arquivoInfo ? arquivoInfo.nome + ' (' + formatarTamanho(arquivoInfo.tamanho) + ')' : ''"></p>
-                  <p class="ajuda">PDF, DOC ou DOCX, até 4 MB.</p>
-                </div>
-              </template>
-
-              <p class="ajuda" x-show="campo.ajuda" x-text="campo.ajuda"></p>
-              <p class="erro" x-show="erroDe('dados.' + campo.codigo)"
-                 x-text="erroDe('dados.' + campo.codigo)"></p>
-            </div>
-          </template>
-          <p class="erro" x-show="erroDe('dados')" x-text="erroDe('dados')"></p>
-          <p class="erro" x-show="erroDe('arquivo')" x-text="erroDe('arquivo')"></p>
-
-          <template x-if="tipo.usa_faixa_valor">
+      <template x-if="tipo">
+        <section>
+          <h2 class="bloco" x-text="tipo.rotulo"></h2>
+          <form class="formulario" @submit.prevent="enviar()">
             <label>
-              <span x-text="tipo.rotulo_faixa_valor + ' *'"></span>
-              <select x-model="faixaValor">
-                <option value="">Selecione</option>
-                <template x-for="faixa in faixas" :key="faixa.codigo">
-                  <option :value="faixa.codigo" x-text="faixa.rotulo"></option>
+              Resumo do pedido *
+              <input type="text" x-model="titulo" maxlength="120">
+              <span class="erro" x-show="erroDe('titulo')" x-text="erroDe('titulo')"></span>
+            </label>
+
+            <template x-for="campo in tipo.campos" :key="tipo.codigo + '.' + campo.codigo">
+              <div class="campo">
+                <label :for="'campo-' + campo.codigo"
+                       x-text="campo.rotulo + (campo.obrigatorio ? ' *' : '')"></label>
+
+                <template x-if="campo.tipo === 'texto' || campo.tipo === 'cnpj'">
+                  <input type="text" :id="'campo-' + campo.codigo" x-model="respostas[campo.codigo]"
+                         :maxlength="campo.tipo === 'cnpj' ? 30 : 200">
                 </template>
-              </select>
-              <span class="erro" x-show="erroDe('faixa_valor')" x-text="erroDe('faixa_valor')"></span>
-            </label>
-          </template>
 
-          <label>
-            <span x-text="tipo.rotulo_data_limite"></span>
-            <input type="date" x-model="dataLimite" :min="hoje" :max="dataLimiteMaxima">
-            <span class="ajuda"
-                  x-text="'Sem data, vale o prazo padrão: ' + formatarData(tipo.data_limite_padrao) + ' (' + tipo.prazo_padrao_dias + ' dias).'"></span>
-            <span class="erro" x-show="erroDe('data_limite')" x-text="erroDe('data_limite')"></span>
-          </label>
+                <template x-if="campo.tipo === 'texto_longo'">
+                  <textarea :id="'campo-' + campo.codigo" x-model="respostas[campo.codigo]"
+                            rows="4" maxlength="4000"></textarea>
+                </template>
 
-          <template x-if="prazoCurto">
-            <label>
-              <span x-text="'Prazo curto solicitado: explique por que precisa antes de ' + formatarData(tipo.data_limite_padrao) + '.'"></span>
-              <textarea x-model="justificativa" rows="3" maxlength="1000"></textarea>
-              <span class="erro" x-show="erroDe('justificativa_prazo_curto')"
-                    x-text="erroDe('justificativa_prazo_curto')"></span>
-            </label>
-          </template>
+                <template x-if="campo.tipo === 'selecao'">
+                  <select :id="'campo-' + campo.codigo" x-model="respostas[campo.codigo]">
+                    <option value="">Selecione</option>
+                    <template x-for="opcao in campo.opcoes" :key="opcao.codigo">
+                      <option :value="opcao.codigo" x-text="opcao.rotulo"></option>
+                    </template>
+                  </select>
+                </template>
 
-          <fieldset>
-            <legend>Antes de enviar, confirme:</legend>
-            <template x-for="item in tipo.checklist" :key="tipo.codigo + '.' + item.codigo">
-              <div>
-                <label>
-                  <input type="checkbox" x-model="checklist[item.codigo]">
-                  <span x-text="item.texto"></span>
-                </label>
-                <p class="erro" x-show="erroDe('checklist.' + item.codigo)"
-                   x-text="erroDe('checklist.' + item.codigo)"></p>
+                <template x-if="campo.tipo === 'arquivo'">
+                  <div>
+                    <input type="file" :id="'campo-' + campo.codigo" x-ref="arquivo"
+                           :accept="regrasAnexo.extensoes.join(',')" @change="escolherArquivo($event)">
+                    <p class="ajuda" x-show="arquivoInfo"
+                       x-text="arquivoInfo ? arquivoInfo.nome + ' (' + formatarTamanho(arquivoInfo.tamanho) + ')' : ''"></p>
+                    <p class="ajuda">PDF, DOC ou DOCX, até 4 MB.</p>
+                    <p class="erro" x-show="problemaArquivo" x-text="problemaArquivo"></p>
+                  </div>
+                </template>
+
+                <p class="ajuda" x-show="campo.ajuda" x-text="campo.ajuda"></p>
+                <p class="erro" x-show="erroDe('dados.' + campo.codigo)"
+                   x-text="erroDe('dados.' + campo.codigo)"></p>
               </div>
             </template>
-            <p class="erro" x-show="erroDe('checklist')" x-text="erroDe('checklist')"></p>
-          </fieldset>
+            <p class="erro" x-show="erroDe('dados')" x-text="erroDe('dados')"></p>
+            <p class="erro" x-show="erroDe('arquivo')" x-text="erroDe('arquivo')"></p>
 
-          <div class="pendencias" x-show="pendencias.length > 0">
-            <strong>Para enviar, falta:</strong>
-            <ul>
-              <template x-for="pendencia in pendencias" :key="pendencia">
-                <li x-text="pendencia"></li>
+            <template x-if="tipo.usa_faixa_valor">
+              <label>
+                <span x-text="tipo.rotulo_faixa_valor + ' *'"></span>
+                <select x-model="faixaValor">
+                  <option value="">Selecione</option>
+                  <template x-for="faixa in faixas" :key="faixa.codigo">
+                    <option :value="faixa.codigo" x-text="faixa.rotulo"></option>
+                  </template>
+                </select>
+                <span class="erro" x-show="erroDe('faixa_valor')" x-text="erroDe('faixa_valor')"></span>
+              </label>
+            </template>
+
+            <label>
+              <span x-text="tipo.rotulo_data_limite"></span>
+              <input type="date" x-model="dataLimite" :min="hoje" :max="dataLimiteMaxima">
+              <span class="ajuda"
+                    x-text="'Sem data, vale o prazo padrão: ' + formatarData(tipo.data_limite_padrao) + ' (' + tipo.prazo_padrao_dias + ' dias).'"></span>
+              <span class="erro" x-show="erroDe('data_limite')" x-text="erroDe('data_limite')"></span>
+            </label>
+
+            <template x-if="prazoCurto">
+              <label>
+                <span x-text="'Prazo curto solicitado: explique por que precisa antes de ' + formatarData(tipo.data_limite_padrao) + '.'"></span>
+                <textarea x-model="justificativa" rows="3" maxlength="1000"></textarea>
+                <span class="erro" x-show="erroDe('justificativa_prazo_curto')"
+                      x-text="erroDe('justificativa_prazo_curto')"></span>
+              </label>
+            </template>
+
+            <fieldset>
+              <legend>Antes de enviar, confirme:</legend>
+              <template x-for="item in tipo.checklist" :key="tipo.codigo + '.' + item.codigo">
+                <div>
+                  <label class="marcacao">
+                    <input type="checkbox" x-model="checklist[item.codigo]">
+                    <span x-text="item.texto"></span>
+                  </label>
+                  <p class="erro" x-show="erroDe('checklist.' + item.codigo)"
+                     x-text="erroDe('checklist.' + item.codigo)"></p>
+                </div>
               </template>
-            </ul>
-          </div>
+              <p class="erro" x-show="erroDe('checklist')" x-text="erroDe('checklist')"></p>
+            </fieldset>
 
-          <p class="erro" x-show="erroGeral" x-text="erroGeral"></p>
-          <p class="erro" x-show="erroDe('tipo')" x-text="erroDe('tipo')"></p>
-          <button type="submit" :disabled="pendencias.length > 0 || enviando">Enviar</button>
-        </form>
-      </section>
-    </template>
-  </main>
+            <p class="erro" role="alert" x-show="erroGeral" x-text="erroGeral"></p>
+            <p class="erro" x-show="erroDe('tipo')" x-text="erroDe('tipo')"></p>
+            <button type="submit" class="principal" :disabled="!podeEnviar || enviando">Enviar pedido</button>
+            <p class="suave falta" x-show="faltas.length > 0" x-text="'Falta preencher: ' + faltas.join('; ') + '.'"></p>
+            <p class="erro" x-show="problemaArquivo" x-text="problemaArquivo"></p>
+          </form>
+        </section>
+      </template>
+    </main>
+  </div>
 </body>
 </html>

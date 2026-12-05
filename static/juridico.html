@@ -9,7 +9,7 @@
   <script defer src="/static/js/juridico.js"></script>
   <script defer src="/static/vendor/alpine.min.js"></script>
 </head>
-<body class="com-menu" x-data="paginaJuridico()">
+<body x-data="paginaJuridico()">
   <div class="app" x-show="usuario" x-cloak>
     <nav class="menu" aria-label="Filas">
       <strong>Demandas ao Jurídico</strong>
@@ -308,7 +308,7 @@
                     <template x-for="anexo in (detalhes[id] ? detalhes[id].anexos : [])" :key="anexo.id">
                       <li>
                         <span x-text="anexo.campo_rotulo ? anexo.campo_rotulo + ': ' : ''"></span>
-                        <button type="button" class="link" :disabled="baixando[anexo.id]"
+                        <button type="button" class="link" :disabled="baixando[anexo.id] === true"
                                 :aria-label="'Baixar ' + anexo.nome"
                                 @click="baixar(anexo)" x-text="anexo.nome"></button>
                         <span class="suave" x-text="formatarTamanho(anexo.tamanho_bytes)"></span>

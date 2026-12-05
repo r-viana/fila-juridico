@@ -10,114 +10,118 @@
   <script defer src="/static/vendor/alpine.min.js"></script>
 </head>
 <body x-data="paginaAdmin()">
-  <main x-show="usuario" x-cloak>
-    <header class="cabecalho">
-      <h1>Administração</h1>
-      <p>
-        <span x-text="usuario ? usuario.nome : ''"></span>
-        <button type="button" @click="sair()">Sair</button>
+  <div class="app" x-show="usuario" x-cloak>
+    <nav class="menu" aria-label="Administração">
+      <strong>Demandas ao Jurídico</strong>
+
+      <a href="#usuarios" :aria-current="secao === 'usuarios' ? 'page' : false">Usuários</a>
+      <a href="#demonstracao" :aria-current="secao === 'demonstracao' ? 'page' : false">Demonstração</a>
+
+      <p class="quem suave">
+        <span x-text="usuario ? usuario.nome : ''"></span><br>
+        <button type="button" class="link" @click="sair()">Sair</button>
       </p>
-    </header>
+    </nav>
 
-    <section>
-      <h2>Usuários</h2>
-      <p class="erro" x-show="erroLista" x-text="erroLista"></p>
-      <table class="tabela">
-        <thead>
-          <tr>
-            <th>Nome</th>
-            <th>E-mail</th>
-            <th>Perfil</th>
-            <th>Área</th>
-            <th>Situação</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-for="item in usuarios" :key="item.id">
+    <main class="conteudo">
+      <section x-show="secao === 'usuarios'">
+        <h1>Usuários</h1>
+        <p class="erro" role="alert" x-show="erroLista" x-text="erroLista"></p>
+        <table class="tabela-fila usuarios">
+          <thead>
             <tr>
-              <td>
-                <span x-text="item.nome"></span>
-                <span x-show="usuario && item.id === usuario.id">(você)</span>
-              </td>
-              <td x-text="item.email"></td>
-              <td x-text="ROTULOS_PERFIL[item.perfil]"></td>
-              <td x-text="item.area ? ROTULOS_AREA[item.area] : '-'"></td>
-              <td>
-                <span x-text="item.ativo ? 'Ativo' : 'Desativado'"></span>
-                <span class="selo" x-show="item.protegido">Demonstração (protegida)</span>
-              </td>
-              <td>
-                <button type="button" x-show="podeDesativar(item)" @click="desativar(item)">Desativar</button>
-              </td>
+              <th scope="col">Nome</th>
+              <th scope="col">Perfil</th>
+              <th scope="col">Área</th>
+              <th scope="col">Situação</th>
+              <th scope="col"></th>
             </tr>
-          </template>
-        </tbody>
-      </table>
-    </section>
-
-    <section>
-      <h2>Novo usuário</h2>
-      <template x-if="senhaCriada">
-        <p class="aviso">
-          Senha temporária de <strong x-text="senhaCriada.nome"></strong>:
-          <code x-text="senhaCriada.senha"></code>.
-          Copie agora, ela não será mostrada de novo.
-        </p>
-      </template>
-      <form class="formulario" @submit.prevent="criar()">
-        <label>
-          Nome
-          <input type="text" x-model="formulario.nome" required minlength="2" maxlength="120">
-        </label>
-        <label>
-          E-mail
-          <input type="email" x-model="formulario.email" required maxlength="254">
-        </label>
-        <label>
-          Perfil
-          <select x-model="formulario.perfil" @change="trocarPerfil()" required>
-            <option value="">Selecione</option>
-            <template x-for="(rotulo, codigo) in ROTULOS_PERFIL" :key="codigo">
-              <option :value="codigo" x-text="rotulo"></option>
+          </thead>
+          <tbody>
+            <template x-for="item in usuarios" :key="item.id">
+              <tr>
+                <td>
+                  <strong x-text="item.nome"></strong>
+                  <span x-show="usuario && item.id === usuario.id">(você)</span>
+                  <div class="suave" x-text="item.email"></div>
+                </td>
+                <td data-rotulo="Perfil" x-text="ROTULOS_PERFIL[item.perfil]"></td>
+                <td data-rotulo="Área" x-text="item.area ? ROTULOS_AREA[item.area] : '-'"></td>
+                <td data-rotulo="Situação">
+                  <span x-text="item.ativo ? 'Ativo' : 'Desativado'"></span>
+                  <span class="marca" x-show="item.protegido">Demonstração (protegida)</span>
+                </td>
+                <td>
+                  <button type="button" x-show="podeDesativar(item)" @click="desativar(item)">Desativar</button>
+                </td>
+              </tr>
             </template>
-          </select>
-        </label>
-        <label x-show="formulario.perfil === 'solicitante'">
-          Área
-          <select x-model="formulario.area" :required="formulario.perfil === 'solicitante'">
-            <option value="">Selecione</option>
-            <template x-for="(rotulo, codigo) in ROTULOS_AREA" :key="codigo">
-              <option :value="codigo" x-text="rotulo"></option>
-            </template>
-          </select>
-        </label>
-        <p class="erro" x-show="erroFormulario" x-text="erroFormulario"></p>
-        <button type="submit" :disabled="enviando">Criar usuário</button>
-      </form>
-    </section>
+          </tbody>
+        </table>
 
-    <section>
-      <h2>Restaurar a demonstração</h2>
-      <p class="erro" role="alert" x-show="erroRestaurar" x-text="erroRestaurar"></p>
-      <div class="aviso" role="status" x-show="resumoRestauracao.length">
-        <template x-for="linha in resumoRestauracao" :key="linha">
-          <p x-text="linha"></p>
+        <h2 class="bloco">Novo usuário</h2>
+        <template x-if="senhaCriada">
+          <p class="aviso">
+            Senha temporária de <strong x-text="senhaCriada.nome"></strong>:
+            <code x-text="senhaCriada.senha"></code>.
+            Copie agora, ela não será mostrada de novo.
+          </p>
         </template>
-      </div>
-      <p x-show="podeRestaurar === false">Disponível apenas para o administrador do sistema.</p>
-      <form class="formulario" x-show="podeRestaurar === true" @submit.prevent="restaurar()">
-        <p class="aviso">
-          Apaga todos os pedidos, anexos e usuários criados. Não há como desfazer.
-        </p>
-        <label>
-          Digite RESTAURAR para confirmar
-          <input type="text" x-model="confirmacao" autocomplete="off" spellcheck="false">
-        </label>
-        <button type="submit" class="botao-perigo" :disabled="restaurando || confirmacao !== 'RESTAURAR'"
-          x-text="restaurando ? 'Restaurando...' : 'Restaurar a demonstração'"></button>
-      </form>
-    </section>
-  </main>
+        <form class="formulario" @submit.prevent="criar()">
+          <label>
+            Nome
+            <input type="text" x-model="formulario.nome" required minlength="2" maxlength="120">
+          </label>
+          <label>
+            E-mail
+            <input type="email" x-model="formulario.email" required maxlength="254">
+          </label>
+          <label>
+            Perfil
+            <select x-model="formulario.perfil" @change="trocarPerfil()" required>
+              <option value="">Selecione</option>
+              <template x-for="(rotulo, codigo) in ROTULOS_PERFIL" :key="codigo">
+                <option :value="codigo" x-text="rotulo"></option>
+              </template>
+            </select>
+          </label>
+          <label x-show="formulario.perfil === 'solicitante'">
+            Área
+            <select x-model="formulario.area" :required="formulario.perfil === 'solicitante'">
+              <option value="">Selecione</option>
+              <template x-for="(rotulo, codigo) in ROTULOS_AREA" :key="codigo">
+                <option :value="codigo" x-text="rotulo"></option>
+              </template>
+            </select>
+          </label>
+          <p class="erro" role="alert" x-show="erroFormulario" x-text="erroFormulario"></p>
+          <button type="submit" class="principal" :disabled="enviando">Criar usuário</button>
+        </form>
+      </section>
+
+      <section x-show="secao === 'demonstracao'">
+        <h1>Demonstração</h1>
+        <h2 class="bloco">Restaurar a demonstração</h2>
+        <p class="erro" role="alert" x-show="erroRestaurar" x-text="erroRestaurar"></p>
+        <div class="aviso" role="status" x-show="resumoRestauracao.length">
+          <template x-for="linha in resumoRestauracao" :key="linha">
+            <p x-text="linha"></p>
+          </template>
+        </div>
+        <p x-show="podeRestaurar === false">Disponível apenas para o administrador do sistema.</p>
+        <form class="formulario" x-show="podeRestaurar === true" @submit.prevent="restaurar()">
+          <p class="aviso">
+            Apaga todos os pedidos, anexos e usuários criados. Não há como desfazer.
+          </p>
+          <label>
+            Digite RESTAURAR para confirmar
+            <input type="text" x-model="confirmacao" autocomplete="off" spellcheck="false">
+          </label>
+          <button type="submit" class="botao-perigo" :disabled="restaurando || confirmacao !== 'RESTAURAR'"
+            x-text="restaurando ? 'Restaurando...' : 'Restaurar a demonstração'"></button>
+        </form>
+      </section>
+    </main>
+  </div>
 </body>
 </html>

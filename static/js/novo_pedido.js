@@ -72,45 +72,54 @@ function paginaNovoPedido() {
       return this.regrasAnexo.extensoes.some((extensao) => nome.endsWith(extensao));
     },
 
-    get pendencias() {
+    // Nomes do que ainda não foi preenchido ou confirmado, na ordem do formulário.
+    get faltas() {
       const lista = [];
       if (!this.tipo) {
         return lista;
       }
       if (this.titulo.trim() === "") {
-        lista.push("Preencha: Resumo do pedido");
+        lista.push("Resumo do pedido");
       }
       for (const campo of this.tipo.campos) {
-        if (campo.tipo === "arquivo") {
-          if (campo.obrigatorio && !this.arquivoInfo) {
-            lista.push("Anexe: " + campo.rotulo);
-          }
-          continue;
-        }
-        if (campo.obrigatorio && (this.respostas[campo.codigo] || "").trim() === "") {
-          lista.push("Preencha: " + campo.rotulo);
-        }
-      }
-      if (this.arquivoInfo) {
-        if (this.arquivoInfo.tamanho > this.regrasAnexo.limite_bytes) {
-          lista.push("O arquivo passa de 4 MB.");
-        }
-        if (!this.extensaoArquivoValida) {
-          lista.push("Envie um arquivo PDF, DOC ou DOCX.");
+        const vazio =
+          campo.tipo === "arquivo"
+            ? !this.arquivoInfo
+            : (this.respostas[campo.codigo] || "").trim() === "";
+        if (campo.obrigatorio && vazio) {
+          lista.push(campo.rotulo);
         }
       }
       if (this.tipo.usa_faixa_valor && this.faixaValor === "") {
-        lista.push("Escolha: " + this.tipo.rotulo_faixa_valor);
+        lista.push(this.tipo.rotulo_faixa_valor);
       }
       if (this.prazoCurto && this.justificativa.trim().length < 10) {
-        lista.push("Explique o prazo curto (mínimo de 10 caracteres)");
+        lista.push("justificativa do prazo curto (mínimo de 10 caracteres)");
       }
-      for (const item of this.tipo.checklist) {
-        if (!this.checklist[item.codigo]) {
-          lista.push("Confirme: " + item.texto);
-        }
+      const semConfirmar = this.tipo.checklist.filter((item) => !this.checklist[item.codigo]).length;
+      if (semConfirmar > 0) {
+        lista.push(semConfirmar === 1 ? "1 confirmação" : semConfirmar + " confirmações");
       }
       return lista;
+    },
+
+    // O arquivo foi escolhido, mas não pode ser enviado.
+    get problemaArquivo() {
+      if (!this.arquivoInfo) {
+        return "";
+      }
+      const problemas = [];
+      if (this.arquivoInfo.tamanho > this.regrasAnexo.limite_bytes) {
+        problemas.push("O arquivo passa de 4 MB.");
+      }
+      if (!this.extensaoArquivoValida) {
+        problemas.push("Envie um arquivo PDF, DOC ou DOCX.");
+      }
+      return problemas.join(" ");
+    },
+
+    get podeEnviar() {
+      return this.tipo !== null && this.faltas.length === 0 && this.problemaArquivo === "";
     },
 
     escolherTipo(codigo) {
@@ -181,7 +190,7 @@ function paginaNovoPedido() {
     },
 
     async enviar() {
-      if (!this.tipo || this.pendencias.length > 0 || this.enviando) {
+      if (!this.podeEnviar || this.enviando) {
         return;
       }
       this.erros = {};

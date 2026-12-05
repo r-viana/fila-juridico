@@ -10,11 +10,11 @@
   <script defer src="/static/vendor/alpine.min.js"></script>
 </head>
 <body x-data="paginaLogin()">
-  <main>
+  <main class="simples">
     <h1>Demandas ao Jurídico</h1>
 
     <section>
-      <h2>Entrar</h2>
+      <h2 class="bloco">Entrar</h2>
       <form class="formulario" @submit.prevent="entrar()">
         <label>
           E-mail
@@ -24,36 +24,26 @@
           Senha
           <input type="password" x-model="senha" autocomplete="current-password" required>
         </label>
-        <p class="erro" x-show="erro" x-text="erro" x-cloak></p>
-        <button type="submit" :disabled="enviando">Entrar</button>
+        <p class="erro" role="alert" x-show="erro" x-text="erro" x-cloak></p>
+        <button type="submit" class="principal" :disabled="enviando">Entrar</button>
       </form>
     </section>
 
     <section x-show="contas.length > 0" x-cloak>
-      <h2>Contas de demonstração</h2>
-      <table class="tabela">
-        <thead>
-          <tr>
-            <th>Perfil</th>
-            <th>E-mail</th>
-            <th>Senha</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-for="conta in contas" :key="conta.email">
-            <tr>
-              <td x-text="ROTULOS_PERFIL[conta.perfil]"></td>
-              <td x-text="conta.email"></td>
-              <td><code x-text="conta.senha"></code></td>
-              <td>
-                <button type="button" :disabled="enviando" @click="entrarComo(conta)"
-                        x-text="'Entrar como ' + ROTULOS_PERFIL[conta.perfil]"></button>
-              </td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
+      <h2 class="bloco">Contas de demonstração</h2>
+      <ul class="contas">
+        <template x-for="conta in contas" :key="conta.email">
+          <li>
+            <div>
+              <strong x-text="ROTULOS_PERFIL[conta.perfil]"></strong>
+              <div class="suave" x-text="conta.email"></div>
+              <div class="suave">Senha: <code x-text="conta.senha"></code></div>
+            </div>
+            <button type="button" :disabled="enviando" @click="entrarComo(conta)"
+                    x-text="'Entrar como ' + ROTULOS_PERFIL[conta.perfil]"></button>
+          </li>
+        </template>
+      </ul>
     </section>
   </main>
 </body>

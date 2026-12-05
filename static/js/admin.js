@@ -38,8 +38,18 @@ function paginaAdmin() {
     restaurando: false,
     erroRestaurar: "",
     resumoRestauracao: [],
+    secao: "usuarios",
+
+    lerRota() {
+      this.secao = location.hash === "#demonstracao" ? "demonstracao" : "usuarios";
+    },
 
     async init() {
+      this.lerRota();
+      window.addEventListener("hashchange", () => {
+        this.lerRota();
+        window.scrollTo(0, 0);
+      });
       this.usuario = await exigirPerfil(["administrador"]);
       if (this.usuario) {
         await Promise.all([this.carregar(), this.carregarDemonstracao()]);

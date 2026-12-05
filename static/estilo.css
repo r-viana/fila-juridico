@@ -45,13 +45,17 @@
   --perto: #8a5300;
 }
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 body {
+  margin: 0;
   font: 0.9375rem/1.5 "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--tinta);
   background: #fff;
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: 1rem;
 }
 
 a {
@@ -78,79 +82,6 @@ input:where(:not([type="checkbox"], [type="radio"], [type="file"])) {
 
 [x-cloak] {
   display: none !important;
-}
-
-.cabecalho {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.tabela {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.tabela th,
-.tabela td {
-  text-align: left;
-  padding: 0.4rem;
-  border-bottom: 1px solid #ddd;
-}
-
-.selo {
-  display: inline-block;
-  padding: 0.1rem 0.4rem;
-  border-radius: 0.25rem;
-  background: #eef;
-  font-size: 0.8rem;
-}
-
-.erro {
-  color: #a00;
-}
-
-.aviso {
-  padding: 0.75rem;
-  border: 1px solid #c90;
-  border-radius: 0.25rem;
-  background: #fff8e1;
-}
-
-.formulario label {
-  display: block;
-  margin-bottom: 0.75rem;
-}
-
-.formulario textarea {
-  max-width: 100%;
-  font: inherit;
-}
-
-.formulario input[type="checkbox"],
-.formulario input[type="radio"] {
-  display: inline-block;
-  width: auto;
-}
-
-.formulario .campo {
-  margin-bottom: 0.75rem;
-}
-
-.formulario .campo label {
-  margin-bottom: 0.25rem;
-}
-
-.formulario input,
-.formulario select,
-.formulario textarea {
-  display: block;
-  width: 100%;
-  max-width: 24rem;
-  padding: 0.3rem;
-  box-sizing: border-box;
 }
 
 button {
@@ -180,170 +111,144 @@ button.link {
   text-decoration: underline;
 }
 
-.cartao {
-  display: block;
-  margin-bottom: 0.75rem;
-  padding: 0.75rem;
-  border: 1px solid #ddd;
-  border-radius: 0.25rem;
+/* Ação sem volta. */
+button.botao-perigo {
+  border-color: var(--atraso);
+  color: var(--atraso);
 }
 
-.cartao.destaque {
-  border-color: #c90;
-  background: #fffbea;
+button.botao-perigo:disabled {
+  border-color: var(--linha);
+  color: var(--suave);
 }
 
-.selo-alerta {
-  display: inline-block;
-  padding: 0.1rem 0.4rem;
-  border-radius: 0.25rem;
-  background: #fde2e2;
-  color: #a00;
-  font-size: 0.8rem;
+.erro {
+  color: var(--atraso);
 }
 
-.linha-tempo li {
-  margin-bottom: 0.4rem;
-}
-
-.pendencias {
-  margin: 0.75rem 0;
-  padding: 0.75rem;
-  border: 1px solid #c90;
-  border-radius: 0.25rem;
-  background: #fff8e1;
+.aviso {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--linha);
+  border-left: 4px solid var(--perto);
+  border-radius: 4px;
+  background: var(--base);
+  overflow-wrap: anywhere;
 }
 
 .ajuda {
   display: block;
   margin: 0.2rem 0;
-  color: #555;
+  color: var(--suave);
   font-size: 0.85rem;
-}
-
-.anexos li {
-  margin-bottom: 0.4rem;
-}
-
-.contadores {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.75rem 0 0.25rem;
-}
-
-.contador {
-  min-width: 8rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid #ddd;
-  border-radius: 0.25rem;
-}
-
-.contador strong {
-  display: block;
-  font-size: 1.4rem;
-}
-
-/* A cor nunca é o único sinal: todo selo tem texto. */
-.selo-vencido {
-  background: #a00;
-  color: #fff;
-}
-
-.selo-vence_hoje {
-  background: #fde2e2;
-  color: #a00;
-}
-
-.selo-critico {
-  background: #ffe5cc;
-  color: #8a3b00;
-}
-
-.selo-em_breve {
-  background: #fff3bf;
-  color: #5c4a00;
-}
-
-.selo-longo_prazo {
-  background: #e6f4ea;
-  color: #1e5b2f;
-}
-
-.selo-semana {
-  border: 1px solid #8a3b00;
-  background: #fff;
-  color: #8a3b00;
-}
-
-.selo-ajuste {
-  background: #e8def8;
-  color: #3b1f6b;
-}
-
-.cartao.atacar-agora {
-  border: 3px solid #a00;
-}
-
-.marca-atacar {
-  display: inline-block;
-  margin: 0;
-  padding: 0.2rem 0.6rem;
-  background: #a00;
-  color: #fff;
-  font-weight: bold;
-  text-transform: uppercase;
-}
-
-.motivos {
-  margin: 0.4rem 0;
-  color: #444;
-  font-size: 0.9rem;
-}
-
-.acao {
-  margin: 0.75rem 0;
-}
-
-.acao textarea {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  margin: 0.25rem 0;
-  font: inherit;
-}
-
-.texto-livre {
-  white-space: pre-line;
-}
-
-/* Ação sem volta. */
-.botao-perigo {
-  border: 1px solid #a00;
-  color: #a00;
 }
 
 .suave {
   color: var(--suave);
 }
 
-/* ------------------------------------------------------------------ Tela com menu lateral */
+.texto-livre {
+  white-space: pre-line;
+}
 
-body.com-menu {
-  max-width: none;
+/* ------------------------------------------------------------------ Telas sem menu (login e entrada) */
+
+.simples {
+  max-width: 26rem;
+  margin: 0 auto;
+  padding: 2.5rem 1rem;
+}
+
+.simples h1 {
+  font-size: 1.6rem;
+  line-height: 1.25;
+}
+
+.simples h2 {
+  font-size: 1rem;
+}
+
+.contas {
   margin: 0;
   padding: 0;
+  list-style: none;
 }
+
+.contas li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--linha);
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ Formulários */
+
+.formulario {
+  max-width: 36rem;
+}
+
+.formulario label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.formulario input:not([type="checkbox"], [type="radio"]),
+.formulario select,
+.formulario textarea {
+  display: block;
+  width: 100%;
+  margin-top: 0.2rem;
+}
+
+.formulario .campo {
+  margin-bottom: 0.75rem;
+}
+
+.formulario .campo label {
+  margin-bottom: 0;
+}
+
+/* Sem min-width: 0, o fieldset não encolhe abaixo do conteúdo e alarga a página no celular. */
+.formulario fieldset {
+  min-width: 0;
+  margin: 0 0 1rem;
+  border: 1px solid var(--linha);
+  border-radius: 4px;
+}
+
+.formulario label.marcacao {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.4rem 0;
+}
+
+.marcacao input {
+  flex-shrink: 0;
+  margin-top: 0.3rem;
+}
+
+.formulario label.opcao {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--linha);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.formulario label.opcao.escolhida {
+  border-color: var(--acao);
+  box-shadow: inset 3px 0 var(--acao);
+}
+
+/* ------------------------------------------------------------------ Tela com menu lateral */
 
 .app {
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
   min-height: 100vh;
-}
-
-.app *,
-.app *::before {
-  box-sizing: border-box;
 }
 
 .app p,
@@ -557,6 +462,42 @@ body.com-menu {
   margin-top: 1.5rem;
 }
 
+.app h2.bloco,
+.simples h2.bloco {
+  margin: 1.75rem 0 0.75rem;
+}
+
+.conteudo .formulario {
+  margin-top: 0.75rem;
+}
+
+.conteudo .cabeca-pedido ~ .aviso,
+.conteudo .cabeca-pedido ~ .erro,
+.conteudo .formulario > .aviso {
+  margin-bottom: 0.75rem;
+}
+
+.conteudo .falta {
+  margin-top: 0.5rem;
+}
+
+/* A barra de ações logo abaixo já traz a linha divisória. */
+.formulario-acao.resposta {
+  border-bottom: 0;
+}
+
+.conteudo .vazio {
+  margin: 1rem 0;
+}
+
+.pedidos {
+  margin-top: 1rem;
+}
+
+.usuarios {
+  margin-top: 0.75rem;
+}
+
 .cabeca-pedido {
   display: flex;
   justify-content: space-between;
@@ -595,11 +536,22 @@ body.com-menu {
   border-bottom: 1px solid var(--linha);
 }
 
+.formulario-acao label {
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
 .formulario-acao textarea {
   display: block;
   width: 100%;
   min-height: 4.5rem;
   margin: 0.25rem 0;
+}
+
+.formulario-acao input[type="file"] {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
 }
 
 .formulario-acao .botoes {
@@ -740,5 +692,16 @@ body.com-menu {
   .tabela-fila td[data-rotulo]::before {
     content: attr(data-rotulo) ": ";
     color: var(--suave);
+  }
+
+  .usuarios tr {
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--linha);
+  }
+
+  .tabela-fila.usuarios td {
+    padding: 0.1rem 0;
+    border: 0;
+    white-space: normal;
   }
 }

@@ -37,9 +37,11 @@ function paginaMeusPedidos() {
     carregando: true,
     erroCarga: "",
     aviso: "",
+    avisoErro: "",
+    // Rota: nulo é a lista; um número é o pedido aberto por #pedido/<id>.
+    pedidoId: null,
     regrasAnexo: { limite_bytes: 0, extensoes: [] },
     estados: {},
-    abertos: {},
     baixando: {},
     errosDownload: {},
 
@@ -53,10 +55,38 @@ function paginaMeusPedidos() {
         this.aviso = "Pedido #" + criado + " enviado ao Jurídico.";
       }
       if (location.search) {
-        history.replaceState(null, "", "/solicitante");
+        history.replaceState(null, "", "/solicitante" + location.hash);
       }
+      this.lerRota();
+      window.addEventListener("hashchange", () => this.mudarDeRota());
       await this.carregarRegrasAnexo();
       await this.carregar();
+    },
+
+    lerRota() {
+      const pedido = /^#pedido\/([1-9]\d{0,8})$/.exec(location.hash);
+      this.pedidoId = pedido ? Number(pedido[1]) : null;
+    },
+
+    mudarDeRota() {
+      this.aviso = "";
+      this.avisoErro = "";
+      this.lerRota();
+      window.scrollTo(0, 0);
+    },
+
+    abrirPedido(id) {
+      location.hash = "pedido/" + id;
+    },
+
+    // A lista traz todos os pedidos do solicitante: fora dela, o pedido não é dele ou não existe.
+    get pedidoNaoEncontrado() {
+      return (
+        !this.carregando &&
+        !this.erroCarga &&
+        this.pedidoId !== null &&
+        !this.pedidos.some((pedido) => pedido.id === this.pedidoId)
+      );
     },
 
     // Se falhar, o campo de arquivo fica sem filtro; quem valida é o servidor.
@@ -107,13 +137,11 @@ function paginaMeusPedidos() {
         {
           codigo: "acao",
           titulo: "Ação necessária",
-          destaque: true,
           pedidos: this.pedidos.filter((pedido) => pedido.status === "aguardando_solicitante"),
         },
         {
           codigo: "andamento",
           titulo: "Em andamento",
-          destaque: false,
           pedidos: this.pedidos.filter(
             (pedido) => pedido.status === "recebida" || pedido.status === "em_analise"
           ),
@@ -121,7 +149,6 @@ function paginaMeusPedidos() {
         {
           codigo: "encerrados",
           titulo: "Encerrados",
-          destaque: false,
           pedidos: this.pedidos.filter(
             (pedido) => pedido.status === "concluida" || pedido.status === "cancelada"
           ),
@@ -134,8 +161,27 @@ function paginaMeusPedidos() {
       location.assign("/solicitante/novo");
     },
 
-    alternar(id) {
-      this.abertos[id] = !this.abertos[id];
+    textoPedidoDoJuridico(pedido) {
+      if (pedido.status !== "aguardando_solicitante" || !pedido.acao_necessaria) {
+        return "";
+      }
+      return "O Jurídico pediu: " + pedido.acao_necessaria;
+    },
+
+    textoAjuste(pedido) {
+      if (!pedido.ajuste) {
+        return "";
+      }
+      const destino = pedido.ajuste.ajuste === "topo" ? "topo" : "fim";
+      return "O Jurídico moveu este pedido para o " + destino + " da fila: " + pedido.ajuste.motivo;
+    },
+
+    resumoDoPedido(pedido) {
+      return (
+        pedido.tipo_rotulo + ". Aberto em " + formatarDataHora(pedido.criado_em) +
+        ". Situação: " + (ROTULOS_STATUS[pedido.status] || pedido.status) + ". " +
+        (pedido.responsavel_nome ? "Responsável: " + pedido.responsavel_nome + "." : "Aguardando atribuição.")
+      );
     },
 
     escolherArquivo(id, evento) {
@@ -174,6 +220,7 @@ function paginaMeusPedidos() {
       estado.enviando = true;
       estado.erro = "";
       this.aviso = "";
+      this.avisoErro = "";
       const { status, dados } = await chamarApi("POST", "/api/pedidos/" + id + "/" + caminho, corpo);
       if (status === 401) {
         location.replace("/login");
@@ -194,6 +241,10 @@ function paginaMeusPedidos() {
         estado.erro = mensagemDeErroDoEnvio(status, dados);
         if (status === 409 || status === 404) {
           await this.carregar();
+        }
+        // Quem já saiu da tela do pedido não veria o erro junto do formulário.
+        if (this.pedidoId !== id) {
+          this.avisoErro = "Pedido #" + id + ": " + estado.erro;
         }
       }
       estado.enviando = false;
