@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -8,6 +9,9 @@ DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
 DIRETORIO_STATIC = DIRETORIO_RAIZ / "static"
 
 TAMANHO_MINIMO_SEGREDO_SESSAO = 32
+TAMANHO_MINIMO_CHAVE_SUPABASE = 20
+SUFIXO_HOST_SUPABASE = ".supabase.co"
+MENSAGEM_SUPABASE_URL_INVALIDA = "SUPABASE_URL deve ser https://<ref>.supabase.co"
 
 
 def normalizar_url_banco(url: str, nome_variavel: str = "DATABASE_URL") -> str:
@@ -51,6 +55,12 @@ class Configuracoes(BaseSettings):
     admin_nome: str | None = Field(default=None, validation_alias="ADMIN_NOME")
     admin_email: str | None = Field(default=None, validation_alias="ADMIN_EMAIL")
     admin_senha: SecretStr | None = Field(default=None, validation_alias="ADMIN_SENHA")
+    # Storage opcional: sem estas duas variáveis o app sobe e só as operações de anexo
+    # respondem 503.
+    supabase_url: str | None = Field(default=None, validation_alias="SUPABASE_URL")
+    supabase_chave_secreta: SecretStr | None = Field(
+        default=None, validation_alias="SUPABASE_CHAVE_SECRETA"
+    )
 
     @field_validator("url_banco", mode="before")
     @classmethod
@@ -95,6 +105,48 @@ class Configuracoes(BaseSettings):
     def validar_admin_senha(cls, valor: object) -> object:
         # Sem strip(): espaços fazem parte da senha e não podem ser alterados.
         return _vazio_para_none(valor)
+
+    @field_validator("supabase_url", mode="before")
+    @classmethod
+    def validar_supabase_url(cls, valor: object) -> str | None:
+        valor = _vazio_para_none(valor)
+        if valor is None:
+            return None
+        if not isinstance(valor, str):
+            raise ValueError(MENSAGEM_SUPABASE_URL_INVALIDA)
+        url = valor.strip().rstrip("/")
+        try:
+            partes = urlsplit(url)
+            host = partes.hostname or ""
+            tem_credenciais = partes.username is not None or partes.password is not None
+        except ValueError:
+            raise ValueError(MENSAGEM_SUPABASE_URL_INVALIDA) from None
+        # Host restrito a *.supabase.co: a chave secreta só é enviada para a própria Supabase.
+        if (
+            partes.scheme != "https"
+            or not host.endswith(SUFIXO_HOST_SUPABASE)
+            or len(host) <= len(SUFIXO_HOST_SUPABASE)
+            or partes.path
+            or partes.query
+            or partes.fragment
+            or tem_credenciais
+        ):
+            raise ValueError(MENSAGEM_SUPABASE_URL_INVALIDA)
+        return url
+
+    @field_validator("supabase_chave_secreta", mode="before")
+    @classmethod
+    def validar_supabase_chave_secreta(cls, valor: object) -> str | None:
+        valor = _vazio_para_none(valor)
+        if valor is None:
+            return None
+        if not isinstance(valor, str):
+            raise ValueError("SUPABASE_CHAVE_SECRETA parece incompleta")
+        valor_limpo = valor.strip()
+        if len(valor_limpo) < TAMANHO_MINIMO_CHAVE_SUPABASE:
+            # Mensagem fixa: o valor recebido nunca aparece no erro.
+            raise ValueError("SUPABASE_CHAVE_SECRETA parece incompleta")
+        return valor_limpo
 
 
 @lru_cache

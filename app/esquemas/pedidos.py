@@ -1,0 +1,111 @@
+from datetime import date, datetime
+
+from pydantic import BaseModel, ConfigDict, StrictBool
+
+from app.dominio_pedidos import StatusPedido, TipoEvento
+from app.tipos_demanda import FaixaValor, TipoCampo
+
+
+class DadosNovoPedido(BaseModel):
+    # Só forma e tipo; as regras de conteúdo ficam em app/servicos/validacao_pedido.py.
+    # extra="forbid": o cliente não consegue mandar status, responsavel_id ou solicitante_id.
+    model_config = ConfigDict(extra="forbid")
+
+    tipo: str
+    titulo: str
+    dados: dict[str, str]
+    checklist: dict[str, StrictBool]
+    faixa_valor: FaixaValor | None = None
+    data_limite: date | None = None
+    justificativa_prazo_curto: str | None = None
+
+
+class OpcaoPublica(BaseModel):
+    codigo: str
+    rotulo: str
+
+
+class CampoPublico(BaseModel):
+    codigo: str
+    rotulo: str
+    tipo: TipoCampo
+    obrigatorio: bool
+    ajuda: str
+    opcoes: list[OpcaoPublica]
+
+
+class ItemChecklistPublico(BaseModel):
+    codigo: str
+    texto: str
+
+
+class FaixaValorPublica(BaseModel):
+    codigo: str
+    rotulo: str
+
+
+class TipoDemandaPublico(BaseModel):
+    codigo: str
+    rotulo: str
+    descricao: str
+    prazo_padrao_dias: int
+    data_limite_padrao: date
+    rotulo_data_limite: str
+    usa_faixa_valor: bool
+    rotulo_faixa_valor: str
+    campos: list[CampoPublico]
+    checklist: list[ItemChecklistPublico]
+
+
+class RegrasAnexoPublicas(BaseModel):
+    limite_bytes: int
+    extensoes: list[str]
+
+
+class RespostaTiposDemanda(BaseModel):
+    hoje: date
+    data_limite_maxima: date
+    faixas_valor: list[FaixaValorPublica]
+    tipos: list[TipoDemandaPublico]
+    anexo: RegrasAnexoPublicas
+
+
+class RespostaCampo(BaseModel):
+    rotulo: str
+    valor: str
+
+
+class EventoPublico(BaseModel):
+    tipo: TipoEvento
+    status_novo: StatusPedido | None
+    mensagem: str | None
+    autor_nome: str
+    criado_em: datetime
+
+
+class AnexoPublico(BaseModel):
+    # Nunca incluir caminho nem tipo_mime: o download é sempre pela rota de proxy.
+    id: int
+    campo_rotulo: str | None
+    nome: str
+    tamanho_bytes: int
+
+
+class PedidoDetalhe(BaseModel):
+    id: int
+    tipo: str
+    tipo_rotulo: str
+    titulo: str
+    status: StatusPedido
+    criado_em: datetime
+    data_limite: date
+    data_limite_solicitada: date | None
+    prazo_curto: bool
+    justificativa_prazo_curto: str | None
+    faixa_valor_rotulo: str | None
+    responsavel_nome: str | None
+    acao_necessaria: str | None
+    respostas: list[RespostaCampo]
+    checklist: list[str]
+    eventos: list[EventoPublico]
+    anexos: list[AnexoPublico]

@@ -1,13 +1,14 @@
 # Dependencias diretas: fastapi, uvicorn, sqlalchemy, psycopg[binary], pydantic-settings,
-# pwdlib[argon2], itsdangerous.
+# pwdlib[argon2], itsdangerous, python-multipart, certifi, tzdata.
 # Para regenerar este arquivo sem atualizar o que ja esta em producao, em um venv limpo:
-#   pip install -c requirements.txt fastapi uvicorn sqlalchemy "psycopg[binary]" pydantic-settings "pwdlib[argon2]" itsdangerous
+#   pip install -c requirements.txt fastapi uvicorn sqlalchemy "psycopg[binary]" pydantic-settings "pwdlib[argon2]" itsdangerous python-multipart certifi tzdata
 #   pip freeze
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
 argon2-cffi==25.1.0
 argon2-cffi-bindings==26.2.0
+certifi==2026.11.20
 cffi==2.1.1
 click==8.5.1
 fastapi==0.165.1
@@ -23,6 +24,7 @@ pydantic==2.14.4
 pydantic-settings==2.16.4
 pydantic_core==2.50.5
 python-dotenv==1.2.4
+python-multipart==0.0.34
 SQLAlchemy==2.1.9
 starlette==1.10.0
 typing-inspection==0.4.5

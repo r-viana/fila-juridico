@@ -58,6 +58,8 @@ VARIAVEIS_OPCIONAIS = (
     "ADMIN_NOME",
     "ADMIN_EMAIL",
     "ADMIN_SENHA",
+    "SUPABASE_URL",
+    "SUPABASE_CHAVE_SECRETA",
 )
 
 
@@ -83,6 +85,8 @@ def test_linhas_vazias_no_env_viram_none(tmp_path, monkeypatch):
     assert configuracoes.admin_nome is None
     assert configuracoes.admin_email is None
     assert configuracoes.admin_senha is None
+    assert configuracoes.supabase_url is None
+    assert configuracoes.supabase_chave_secreta is None
 
 
 def test_valores_so_com_espacos_viram_none(ambiente_sem_opcionais, monkeypatch):
@@ -132,3 +136,59 @@ def test_sem_variaveis_opcionais_os_campos_ficam_none(ambiente_sem_opcionais):
     assert configuracoes.admin_nome is None
     assert configuracoes.admin_email is None
     assert configuracoes.admin_senha is None
+    assert configuracoes.supabase_url is None
+    assert configuracoes.supabase_chave_secreta is None
+
+
+URL_SUPABASE_TESTE = "https://abcdefghijklmnopqrst.supabase.co"
+CHAVE_SUPABASE_SENTINELA = "chave-sentinela-0123456789abcdef"
+
+
+def test_supabase_url_e_normalizada(ambiente_sem_opcionais, monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", f"  {URL_SUPABASE_TESTE}/  ")
+
+    configuracoes = Configuracoes(_env_file=None)
+
+    assert configuracoes.supabase_url == URL_SUPABASE_TESTE
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://abcdefghijklmnopqrst.supabase.co",
+        "https://abcdefghijklmnopqrst.supabase.co/storage/v1",
+        "https://exemplo.com",
+        "https://abcdefghijklmnopqrst.supabase.co.exemplo.com",
+        "https://abcdefghijklmnopqrst.supabase.co?x=1",
+        "https://usuario:senha@abcdefghijklmnopqrst.supabase.co",
+    ],
+    ids=["http", "caminho", "outro-host", "sufixo-falso", "query", "credenciais"],
+)
+def test_supabase_url_invalida_da_mensagem_fixa(ambiente_sem_opcionais, monkeypatch, url):
+    monkeypatch.setenv("SUPABASE_URL", url)
+
+    with pytest.raises(ValidationError) as erro:
+        Configuracoes(_env_file=None)
+
+    assert "SUPABASE_URL deve ser https://<ref>.supabase.co" in str(erro.value)
+
+
+def test_chave_supabase_curta_falha_sem_expor_valor(ambiente_sem_opcionais, monkeypatch):
+    monkeypatch.setenv("SUPABASE_CHAVE_SECRETA", "curta-sentinela")
+
+    with pytest.raises(ValidationError) as erro:
+        Configuracoes(_env_file=None)
+
+    assert "curta-sentinela" not in str(erro.value)
+    assert "SUPABASE_CHAVE_SECRETA parece incompleta" in str(erro.value)
+
+
+def test_chave_supabase_nao_aparece_no_repr(ambiente_sem_opcionais, monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", URL_SUPABASE_TESTE)
+    monkeypatch.setenv("SUPABASE_CHAVE_SECRETA", f"  {CHAVE_SUPABASE_SENTINELA}  ")
+
+    configuracoes = Configuracoes(_env_file=None)
+
+    assert configuracoes.supabase_chave_secreta.get_secret_value() == CHAVE_SUPABASE_SENTINELA
+    assert CHAVE_SUPABASE_SENTINELA not in repr(configuracoes)
+    assert CHAVE_SUPABASE_SENTINELA not in str(configuracoes)

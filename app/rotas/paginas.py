@@ -32,3 +32,8 @@ def pagina_juridico() -> FileResponse:
 @roteador.get("/solicitante", include_in_schema=False)
 def pagina_solicitante() -> FileResponse:
     return FileResponse(DIRETORIO_STATIC / "solicitante.html")
+
+
+@roteador.get("/solicitante/novo", include_in_schema=False)
+def pagina_novo_pedido() -> FileResponse:
+    return FileResponse(DIRETORIO_STATIC / "novo_pedido.html")

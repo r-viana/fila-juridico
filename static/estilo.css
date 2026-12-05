@@ -53,8 +53,28 @@ body {
   margin-bottom: 0.75rem;
 }
 
+.formulario textarea {
+  max-width: 100%;
+  font: inherit;
+}
+
+.formulario input[type="checkbox"],
+.formulario input[type="radio"] {
+  display: inline-block;
+  width: auto;
+}
+
+.formulario .campo {
+  margin-bottom: 0.75rem;
+}
+
+.formulario .campo label {
+  margin-bottom: 0.25rem;
+}
+
 .formulario input,
-.formulario select {
+.formulario select,
+.formulario textarea {
   display: block;
   width: 100%;
   max-width: 24rem;
@@ -70,4 +90,49 @@ button {
 button:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+.cartao {
+  display: block;
+  margin-bottom: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid #ddd;
+  border-radius: 0.25rem;
+}
+
+.cartao.destaque {
+  border-color: #c90;
+  background: #fffbea;
+}
+
+.selo-alerta {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.25rem;
+  background: #fde2e2;
+  color: #a00;
+  font-size: 0.8rem;
+}
+
+.linha-tempo li {
+  margin-bottom: 0.4rem;
+}
+
+.pendencias {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border: 1px solid #c90;
+  border-radius: 0.25rem;
+  background: #fff8e1;
+}
+
+.ajuda {
+  display: block;
+  margin: 0.2rem 0;
+  color: #555;
+  font-size: 0.85rem;
+}
+
+.anexos li {
+  margin-bottom: 0.4rem;
 }

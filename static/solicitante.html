@@ -6,29 +6,129 @@
   <title>Meus pedidos - Demandas ao Jurídico</title>
   <link rel="stylesheet" href="/static/estilo.css">
   <script defer src="/static/js/sessao.js"></script>
-  <script>
-    function paginaSolicitante() {
-      return {
-        usuario: null,
-        async init() {
-          this.usuario = await exigirPerfil(["solicitante"]);
-        },
-      };
-    }
-  </script>
+  <script defer src="/static/js/meus_pedidos.js"></script>
   <script defer src="/static/vendor/alpine.min.js"></script>
 </head>
-<body x-data="paginaSolicitante()">
+<body x-data="paginaMeusPedidos()">
   <main x-show="usuario" x-cloak>
     <header class="cabecalho">
       <h1>Meus pedidos</h1>
       <p>
         Olá, <span x-text="usuario ? usuario.nome : ''"></span>
         (<span x-text="usuario && usuario.area ? ROTULOS_AREA[usuario.area] : ''"></span>)
+        <button type="button" @click="novoPedido()">Novo pedido</button>
         <button type="button" @click="sair()">Sair</button>
       </p>
     </header>
-    <p>Meus pedidos: em construção</p>
+
+    <p class="aviso" x-show="avisoCriado" x-text="avisoCriado"></p>
+    <p x-show="carregando">Carregando...</p>
+    <p class="erro" x-show="erroCarga" x-text="erroCarga"></p>
+
+    <template x-if="!carregando && !erroCarga && pedidos.length === 0">
+      <section>
+        <p>Você ainda não abriu pedidos.</p>
+        <button type="button" @click="novoPedido()">Novo pedido</button>
+      </section>
+    </template>
+
+    <template x-for="grupo in grupos" :key="grupo.codigo">
+      <section>
+        <h2 x-text="grupo.titulo"></h2>
+        <template x-for="pedido in grupo.pedidos" :key="pedido.id">
+          <article class="cartao" :class="{ destaque: grupo.destaque }">
+            <h3>
+              <span x-text="'#' + pedido.id"></span>
+              <span x-text="pedido.titulo"></span>
+            </h3>
+            <p>
+              <span x-text="pedido.tipo_rotulo"></span>
+              <span class="selo" x-text="ROTULOS_STATUS[pedido.status] || pedido.status"></span>
+            </p>
+            <p>
+              <span x-text="'Aberto em ' + formatarDataHora(pedido.criado_em)"></span>
+              ·
+              <span x-text="'Prazo: ' + formatarData(pedido.data_limite)"></span>
+              <span class="selo-alerta" x-show="pedido.prazo_curto">Prazo curto solicitado</span>
+            </p>
+            <p x-text="pedido.responsavel_nome ? 'Responsável: ' + pedido.responsavel_nome : 'Aguardando atribuição'"></p>
+            <p class="aviso" x-show="grupo.destaque && pedido.acao_necessaria"
+               x-text="'O Jurídico pediu: ' + (pedido.acao_necessaria || '')"></p>
+
+            <button type="button" @click="alternar(pedido.id)"
+                    x-text="abertos[pedido.id] ? 'Ocultar' : 'Ver detalhes'"></button>
+
+            <div x-show="abertos[pedido.id]">
+              <h4>Respostas</h4>
+              <dl>
+                <template x-for="(resposta, indice) in pedido.respostas" :key="indice">
+                  <div>
+                    <dt x-text="resposta.rotulo"></dt>
+                    <dd x-text="resposta.valor"></dd>
+                  </div>
+                </template>
+                <template x-if="pedido.faixa_valor_rotulo">
+                  <div>
+                    <dt>Faixa de valor</dt>
+                    <dd x-text="pedido.faixa_valor_rotulo"></dd>
+                  </div>
+                </template>
+                <template x-if="pedido.data_limite_solicitada">
+                  <div>
+                    <dt>Data pedida</dt>
+                    <dd x-text="formatarData(pedido.data_limite_solicitada)"></dd>
+                  </div>
+                </template>
+                <template x-if="pedido.justificativa_prazo_curto">
+                  <div>
+                    <dt>Justificativa do prazo curto</dt>
+                    <dd x-text="pedido.justificativa_prazo_curto"></dd>
+                  </div>
+                </template>
+              </dl>
+
+              <template x-if="pedido.anexos.length > 0">
+                <div class="anexos">
+                  <h4>Anexos</h4>
+                  <ul>
+                    <template x-for="anexo in pedido.anexos" :key="anexo.id">
+                      <li>
+                        <span x-text="anexo.campo_rotulo ? anexo.campo_rotulo + ': ' : ''"></span>
+                        <span x-text="anexo.nome"></span>
+                        <span x-text="'(' + formatarTamanho(anexo.tamanho_bytes) + ')'"></span>
+                        <button type="button" :disabled="baixando[anexo.id]"
+                                @click="baixar(anexo)">Baixar</button>
+                        <span class="erro" x-show="errosDownload[anexo.id]"
+                              x-text="errosDownload[anexo.id]"></span>
+                      </li>
+                    </template>
+                  </ul>
+                </div>
+              </template>
+
+              <h4>Checklist confirmado na abertura</h4>
+              <ul>
+                <template x-for="(texto, indice) in pedido.checklist" :key="indice">
+                  <li x-text="texto"></li>
+                </template>
+              </ul>
+
+              <h4>Linha do tempo</h4>
+              <ol class="linha-tempo">
+                <template x-for="(evento, indice) in pedido.eventos" :key="indice">
+                  <li>
+                    <span x-text="formatarDataHora(evento.criado_em)"></span>
+                    <strong x-text="descreverEvento(evento)"></strong>
+                    <span x-text="'por ' + evento.autor_nome"></span>
+                    <p x-show="evento.mensagem" x-text="evento.mensagem"></p>
+                  </li>
+                </template>
+              </ol>
+            </div>
+          </article>
+        </template>
+      </section>
+    </template>
   </main>
 </body>
 </html>

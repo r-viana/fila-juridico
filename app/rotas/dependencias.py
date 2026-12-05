@@ -32,3 +32,15 @@ def exigir_perfil(*perfis: Perfil) -> Callable[..., Usuario]:
 
 
 exigir_administrador = exigir_perfil("administrador")
+exigir_solicitante = exigir_perfil("solicitante")
+
+NOME_CABECALHO_APP = "X-Requisicao-App"
+
+
+def verificar_cabecalho_app(request: Request) -> None:
+    # Segunda camada contra CSRF nas rotas multipart (a primeira é o SameSite=Lax): um
+    # formulário de outro site não consegue mandar cabeçalho próprio, e o
+    # strict_content_type não protege multipart. Declarada depois da dependência de
+    # perfil, para que sem login a resposta continue sendo 401.
+    if request.headers.get(NOME_CABECALHO_APP) != "1":
+        raise HTTPException(status_code=403, detail="Requisição recusada.")

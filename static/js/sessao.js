@@ -22,14 +22,36 @@ const ROTULOS_AREA = {
   compliance: "Compliance",
 };
 
+const ROTULOS_STATUS = {
+  recebida: "Recebida",
+  em_analise: "Em análise",
+  aguardando_solicitante: "Aguardando solicitante",
+  concluida: "Concluída",
+  cancelada: "Cancelada",
+};
+
+const ROTULOS_EVENTO = {
+  criado: "Pedido aberto",
+  status_alterado: "Status alterado",
+  responsavel_alterado: "Responsável definido",
+  prioridade_ajustada: "Prioridade ajustada",
+  complemento_solicitado: "Jurídico pediu complemento",
+  complemento_respondido: "Solicitante respondeu",
+  comentario: "Comentário",
+};
+
 async function chamarApi(metodo, caminho, corpo) {
+  // X-Requisicao-App em todas as chamadas: segunda camada contra CSRF nas rotas multipart.
   const opcoes = {
     method: metodo,
     cache: "no-store",
     credentials: "same-origin",
-    headers: {},
+    headers: { "X-Requisicao-App": "1" },
   };
-  if (corpo !== undefined && corpo !== null) {
+  if (corpo instanceof FormData) {
+    // Sem Content-Type: o navegador monta o multipart com o boundary.
+    opcoes.body = corpo;
+  } else if (corpo !== undefined && corpo !== null) {
     opcoes.headers["Content-Type"] = "application/json";
     opcoes.body = JSON.stringify(corpo);
   }
@@ -75,4 +97,84 @@ async function exigirPerfil(perfis) {
 async function sair() {
   await chamarApi("DELETE", "/api/sessao");
   location.replace("/login");
+}
+
+// Datas puras ("AAAA-MM-DD") são formatadas quebrando o texto: new Date("AAAA-MM-DD")
+// seria lido como meia-noite UTC e, em São Paulo, mostraria o dia anterior.
+function formatarData(textoIso) {
+  if (typeof textoIso !== "string") {
+    return "";
+  }
+  const partes = textoIso.split("-");
+  if (partes.length !== 3) {
+    return textoIso;
+  }
+  return partes[2] + "/" + partes[1] + "/" + partes[0];
+}
+
+function formatarDataHora(iso) {
+  if (typeof iso !== "string") {
+    return "";
+  }
+  return new Date(iso).toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}
+
+function formatarTamanho(bytes) {
+  if (typeof bytes !== "number") {
+    return "";
+  }
+  if (bytes < 1024) {
+    return bytes + " B";
+  }
+  if (bytes < 1024 * 1024) {
+    return (bytes / 1024).toFixed(0) + " KB";
+  }
+  return (bytes / (1024 * 1024)).toFixed(1).replace(".", ",") + " MB";
+}
+
+// Único ponto do front que atribui uma URL a um elemento: só a URL blob: local, gerada
+// pelo navegador. O nome em download não é URL, e o navegador o higieniza.
+// Devolve null no sucesso ou a mensagem de erro.
+async function baixarAnexo(anexo) {
+  if (!anexo || !Number.isInteger(anexo.id)) {
+    return "Anexo inválido.";
+  }
+  let resposta;
+  try {
+    resposta = await fetch("/api/anexos/" + anexo.id, {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  } catch (erro) {
+    return "Não foi possível baixar o anexo agora. Tente novamente.";
+  }
+  if (resposta.status === 401) {
+    location.replace("/login");
+    return "Faça login para continuar.";
+  }
+  if (resposta.status === 404) {
+    return "Anexo não encontrado.";
+  }
+  if (resposta.status === 503) {
+    return "Não foi possível baixar o anexo agora. Tente novamente em instantes.";
+  }
+  if (resposta.status !== 200) {
+    return "Não foi possível baixar o anexo agora. Tente novamente.";
+  }
+  const conteudo = await resposta.blob();
+  const url = URL.createObjectURL(conteudo);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = typeof anexo.nome === "string" ? anexo.nome : "anexo";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(function () {
+    URL.revokeObjectURL(url);
+  }, 10000);
+  return null;
 }

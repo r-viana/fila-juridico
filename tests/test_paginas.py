@@ -1,3 +1,5 @@
+import re
+
 from app.configuracoes import DIRETORIO_STATIC
 
 
@@ -15,7 +17,7 @@ def test_arquivos_estaticos_sao_servidos(cliente):
 
 
 def test_paginas_do_bloco_devolvem_html(cliente):
-    for caminho in ("/login", "/admin", "/juridico", "/solicitante"):
+    for caminho in ("/login", "/admin", "/juridico", "/solicitante", "/solicitante/novo"):
         resposta = cliente.get(caminho)
 
         assert resposta.status_code == 200, caminho
@@ -23,7 +25,13 @@ def test_paginas_do_bloco_devolvem_html(cliente):
 
 
 def test_scripts_das_paginas_sao_servidos(cliente):
-    for caminho in ("/static/js/sessao.js", "/static/js/login.js", "/static/js/admin.js"):
+    for caminho in (
+        "/static/js/sessao.js",
+        "/static/js/login.js",
+        "/static/js/admin.js",
+        "/static/js/meus_pedidos.js",
+        "/static/js/novo_pedido.js",
+    ):
         assert cliente.get(caminho).status_code == 200, caminho
 
 
@@ -50,4 +58,52 @@ def test_front_nao_insere_html_vindo_do_servidor():
         "js/sessao.js",
         "js/login.js",
         "js/admin.js",
+        "novo_pedido.html",
+        "js/meus_pedidos.js",
+        "js/novo_pedido.js",
     } <= lidos
+
+
+def _arquivos_do_front():
+    diretorio_vendor = DIRETORIO_STATIC / "vendor"
+    for arquivo in sorted(DIRETORIO_STATIC.rglob("*")):
+        if arquivo.suffix not in {".html", ".js"} or diretorio_vendor in arquivo.parents:
+            continue
+        yield arquivo.relative_to(DIRETORIO_STATIC).as_posix(), arquivo.read_text(encoding="utf-8")
+
+
+def test_front_nao_vincula_dados_em_href_ou_src():
+    proibidos = (":href", ":src", "x-bind:href", "x-bind:src", "window.open")
+    lidos = set()
+    for nome, conteudo in _arquivos_do_front():
+        for proibido in proibidos:
+            assert proibido not in conteudo, f"{proibido} em {nome}"
+        lidos.add(nome)
+
+    assert {"novo_pedido.html", "solicitante.html", "js/meus_pedidos.js"} <= lidos
+
+
+def test_atribuicao_de_url_so_em_baixar_anexo():
+    padrao_href_src = re.compile(r"\.(href|src)\s*=(?!=)")
+    padrao_href = re.compile(r"\.href\s*=(?!=)")
+    padrao_src = re.compile(r"\.src\s*=(?!=)")
+    padrao_location_href = re.compile(r"location\.href")
+    padrao_object_url = re.compile(r"URL\.createObjectURL")
+
+    for nome, conteudo in _arquivos_do_front():
+        if nome == "js/sessao.js":
+            continue
+        assert not padrao_href_src.search(conteudo), nome
+        assert not padrao_location_href.search(conteudo), nome
+        assert not padrao_object_url.search(conteudo), nome
+
+    sessao = (DIRETORIO_STATIC / "js" / "sessao.js").read_text(encoding="utf-8")
+    assert len(padrao_href.findall(sessao)) == 1
+    assert len(padrao_object_url.findall(sessao)) == 1
+    assert not padrao_src.search(sessao)
+    assert not padrao_location_href.search(sessao)
+    # As duas ocorrências ficam dentro de baixarAnexo.
+    inicio = sessao.index("async function baixarAnexo(")
+    trecho = sessao[inicio:]
+    assert padrao_href.search(trecho)
+    assert padrao_object_url.search(trecho)
