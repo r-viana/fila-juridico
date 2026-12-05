@@ -1,4 +1,7 @@
+import json
+
 import pytest
+from sqlalchemy import func, select
 
 from app.modelos import Usuario
 from conftest import entrar
@@ -161,3 +164,56 @@ def test_desativar_id_inexistente_da_404(cliente_com_banco, criar_usuario):
 
     assert resposta.status_code == 404
     assert resposta.json() == {"detail": "Usuário não encontrado."}
+
+
+def contar_usuarios(sessao):
+    return sessao.scalar(select(func.count()).select_from(Usuario))
+
+
+@pytest.mark.parametrize(
+    "campo, valor",
+    [("nome", "Pessoa\x00Nova"), ("email", "nova\x00@teste.example.com")],
+    ids=["nome", "email"],
+)
+def test_caractere_nulo_na_criacao_da_422_sem_criar(
+    cliente_com_banco, criar_usuario, sessao_banco, campo, valor
+):
+    entrar_como_administrador(cliente_com_banco, criar_usuario)
+    corpo = {"nome": "Pessoa", "email": "nova@teste.example.com", "perfil": "juridico"}
+    corpo[campo] = valor
+
+    resposta = cliente_com_banco.post("/api/usuarios", json=corpo)
+
+    # O SQLite aceita o caractere: só o 422 prova que a recusa acontece antes do banco.
+    assert resposta.status_code == 422
+    assert contar_usuarios(sessao_banco) == 1
+
+
+@pytest.mark.parametrize("campo", ["nome", "email"])
+@pytest.mark.parametrize("sem_perfil", [False, True], ids=["completo", "sem_perfil"])
+def test_substituto_isolado_na_criacao_da_422_sem_ecoar(
+    cliente_com_banco, criar_usuario, sessao_banco, campo, sem_perfil
+):
+    entrar_como_administrador(cliente_com_banco, criar_usuario)
+    corpo = {"nome": "Pessoa", "email": "nova@teste.example.com", "perfil": "juridico"}
+    corpo[campo] = "marcador\ud800@teste.example.com"
+    if sem_perfil:
+        # O erro de campo ausente ecoa o corpo inteiro.
+        del corpo["perfil"]
+
+    resposta = cliente_com_banco.post(
+        "/api/usuarios", content=json.dumps(corpo), headers={"Content-Type": "application/json"}
+    )
+
+    assert resposta.status_code == 422
+    assert "marcador" not in resposta.text
+    assert contar_usuarios(sessao_banco) == 1
+
+
+@pytest.mark.parametrize("usuario_id", [0, -1, 2147483648])
+def test_desativar_id_fora_do_intervalo_da_422(cliente_com_banco, criar_usuario, usuario_id):
+    entrar_como_administrador(cliente_com_banco, criar_usuario)
+
+    resposta = cliente_com_banco.post(f"/api/usuarios/{usuario_id}/desativar")
+
+    assert resposta.status_code == 422

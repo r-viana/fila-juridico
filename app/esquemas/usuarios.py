@@ -3,6 +3,7 @@ import re
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.perfis import Area, Perfil
+from app.servicos.validacao_pedido import MENSAGEM_CARACTERES_INVALIDOS, contem_caractere_nulo
 
 TAMANHO_MAXIMO_EMAIL = 254
 # Regex simples de propósito, sem EmailStr, para não trazer mais uma dependência.
@@ -17,11 +18,45 @@ def email_tem_formato_valido(texto: str) -> bool:
     return len(texto) <= TAMANHO_MAXIMO_EMAIL and _PADRAO_EMAIL.fullmatch(texto) is not None
 
 
+def _tem_substituto_isolado(texto: str) -> bool:
+    # O JSON aceita "\ud800" sozinho, mas esse texto não pode ser codificado em UTF-8.
+    return any("\ud800" <= caractere <= "\udfff" for caractere in texto)
+
+
+def _descartar_textos_nao_codificaveis(corpo: object, campos: tuple[str, ...]) -> object:
+    # Levantar erro aqui não serve: o 422 do FastAPI ecoa o valor recebido, e codificar a
+    # resposta quebraria com 500. Trocar por None gera o 422 sem ecoar o texto.
+    if not isinstance(corpo, dict):
+        return corpo
+    return {
+        chave: None
+        if chave in campos and isinstance(valor, str) and _tem_substituto_isolado(valor)
+        else valor
+        for chave, valor in corpo.items()
+    }
+
+
+def _recusar_caractere_nulo(texto: str) -> str:
+    if contem_caractere_nulo(texto):
+        raise ValueError(MENSAGEM_CARACTERES_INVALIDOS)
+    return texto
+
+
 class DadosLogin(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(max_length=TAMANHO_MAXIMO_EMAIL)
     senha: str = Field(min_length=1, max_length=256)
+
+    @model_validator(mode="before")
+    @classmethod
+    def descartar_textos_invalidos(cls, corpo: object) -> object:
+        return _descartar_textos_nao_codificaveis(corpo, ("email", "senha"))
+
+    @field_validator("email")
+    @classmethod
+    def recusar_nulo_no_email(cls, valor: str) -> str:
+        return _recusar_caractere_nulo(valor)
 
     @field_validator("email", mode="before")
     @classmethod
@@ -39,6 +74,16 @@ class DadosNovoUsuario(BaseModel):
     email: str
     perfil: Perfil
     area: Area | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def descartar_textos_invalidos(cls, corpo: object) -> object:
+        return _descartar_textos_nao_codificaveis(corpo, ("nome", "email"))
+
+    @field_validator("nome", "email")
+    @classmethod
+    def recusar_nulo(cls, valor: str) -> str:
+        return _recusar_caractere_nulo(valor)
 
     @field_validator("nome", mode="before")
     @classmethod

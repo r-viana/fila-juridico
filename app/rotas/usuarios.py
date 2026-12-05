@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.banco import obter_sessao
 from app.esquemas.usuarios import DadosNovoUsuario, RespostaUsuarioCriado, UsuarioPublico
 from app.modelos import Usuario
-from app.rotas.dependencias import exigir_administrador
+from app.rotas.dependencias import Identificador, exigir_administrador
 from app.servicos.usuarios import (
     ContaProtegida,
     DesativacaoPropriaConta,
@@ -49,7 +49,7 @@ def criar(
 
 @roteador.post("/{usuario_id}/desativar", response_model=UsuarioPublico)
 def desativar(
-    usuario_id: int,
+    usuario_id: Identificador,
     administrador: Annotated[Usuario, Depends(exigir_administrador)],
     sessao: Annotated[Session, Depends(obter_sessao)],
 ) -> UsuarioPublico:

@@ -99,3 +99,26 @@ def test_login_sem_content_type_da_422_sem_cookie(cliente_com_banco, criar_usuar
 
     assert resposta.status_code == 422
     assert "set-cookie" not in resposta.headers
+
+
+def test_caractere_nulo_no_email_do_login_da_422(cliente_com_banco):
+    resposta = entrar(cliente_com_banco, "pessoa\x00@teste.example.com")
+
+    assert resposta.status_code == 422
+    assert "set-cookie" not in resposta.headers
+
+
+@pytest.mark.parametrize("campo", ["email", "senha"])
+def test_substituto_isolado_no_login_da_422_sem_ecoar(cliente_com_banco, criar_usuario, campo):
+    usuario = criar_usuario("juridico")
+    corpo = {"email": usuario.email, "senha": "senha-de-teste-123"}
+    corpo[campo] = "marcador\ud800@teste.example.com"
+
+    # content: o json.dumps escapa o substituto; o parâmetro json= não conseguiria codificá-lo.
+    resposta = cliente_com_banco.post(
+        "/api/sessao", content=json.dumps(corpo), headers={"Content-Type": "application/json"}
+    )
+
+    assert resposta.status_code == 422
+    assert "marcador" not in resposta.text
+    assert "set-cookie" not in resposta.headers
