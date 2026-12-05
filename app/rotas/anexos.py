@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.banco import obter_sessao
 from app.modelos import Usuario
-from app.rotas.dependencias import exigir_perfil
+from app.rotas.dependencias import Identificador, exigir_perfil
 from app.servicos.armazenamento import Armazenamento, ErroArmazenamento, obter_armazenamento
 from app.servicos.pedidos import AnexoNaoEncontrado, buscar_anexo_permitido
 
@@ -17,7 +17,7 @@ roteador = APIRouter(prefix="/api", tags=["anexos"])
 # externa. GET sem efeito colateral.
 @roteador.get("/anexos/{anexo_id}", response_class=Response)
 def baixar_anexo(
-    anexo_id: int,
+    anexo_id: Identificador,
     usuario: Annotated[Usuario, Depends(exigir_perfil("solicitante", "juridico"))],
     sessao: Annotated[Session, Depends(obter_sessao)],
     armazenamento: Annotated[Armazenamento, Depends(obter_armazenamento)],

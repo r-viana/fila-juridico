@@ -13,6 +13,9 @@ TipoCampo = Literal["texto", "texto_longo", "cnpj", "selecao", "arquivo"]
 # Mudar esta lista exige uma migração nova que recrie ck_pedidos_faixa_valor_valida.
 FaixaValor = Literal["ate_100_mil", "de_100_mil_a_1_milhao", "acima_1_milhao"]
 
+# Risco jurídico do tipo; os pontos de cada nível ficam em app/servicos/prioridade.py.
+Risco = Literal["baixo", "medio", "alto"]
+
 
 @dataclass(frozen=True)
 class OpcaoSelecao:
@@ -41,6 +44,7 @@ class TipoDemanda:
     codigo: str
     rotulo: str
     descricao: str
+    risco: Risco
     prazo_padrao_dias: int
     rotulo_data_limite: str
     usa_faixa_valor: bool
@@ -73,6 +77,7 @@ TIPOS_DEMANDA: tuple[TipoDemanda, ...] = (
         codigo="contrato_fornecedor",
         rotulo="Revisão de contrato com fornecedor",
         descricao="Uma empresa do grupo vai contratar um produto ou serviço.",
+        risco="medio",
         prazo_padrao_dias=10,
         rotulo_data_limite="Data-limite para assinatura (opcional)",
         usa_faixa_valor=True,
@@ -109,6 +114,7 @@ TIPOS_DEMANDA: tuple[TipoDemanda, ...] = (
         codigo="contrato_cliente",
         rotulo="Contrato com cliente",
         descricao="Contrato de prestação de serviços da Alocc para uma família ou cliente.",
+        risco="alto",
         prazo_padrao_dias=7,
         rotulo_data_limite="Data desejada para assinatura (opcional)",
         usa_faixa_valor=True,
@@ -154,6 +160,7 @@ TIPOS_DEMANDA: tuple[TipoDemanda, ...] = (
             "Dúvida jurídica que precisa de orientação por escrito. "
             "Para contratos, use os tipos de contrato."
         ),
+        risco="baixo",
         prazo_padrao_dias=15,
         rotulo_data_limite="Até quando você precisa da resposta? (opcional)",
         usa_faixa_valor=False,
@@ -179,6 +186,7 @@ TIPOS_DEMANDA: tuple[TipoDemanda, ...] = (
         descricao=(
             "Procurações, atas, alterações de contrato social e outros atos das empresas do grupo."
         ),
+        risco="alto",
         prazo_padrao_dias=10,
         rotulo_data_limite="Até quando o documento precisa estar pronto? (opcional)",
         usa_faixa_valor=False,

@@ -18,7 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from app.dominio_pedidos import STATUS_PEDIDO, TIPOS_EVENTO
+from app.dominio_pedidos import AJUSTES_NOVOS, AJUSTES_PRIORIDADE, STATUS_PEDIDO, TIPOS_EVENTO
 from app.perfis import AREAS, PERFIS
 from app.tipos_demanda import CODIGOS_FAIXA_VALOR
 
@@ -84,6 +84,10 @@ class Pedido(Base):
             "justificativa_prazo_curto IS NULL OR data_limite_solicitada IS NOT NULL",
             name="justificativa_exige_data",
         ),
+        CheckConstraint(
+            f"ajuste_prioridade IN ({_montar_lista_sql(AJUSTES_PRIORIDADE)})",
+            name="ajuste_prioridade_valido",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -101,6 +105,9 @@ class Pedido(Base):
     justificativa_prazo_curto: Mapped[str | None] = mapped_column(Text)
     # Data-limite efetiva, congelada na abertura.
     data_limite: Mapped[date] = mapped_column(Date)
+    # Só o estado atual do ajuste manual; motivo, autor e data vêm do último evento
+    # prioridade_ajustada.
+    ajuste_prioridade: Mapped[str | None] = mapped_column(String(10))
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -131,6 +138,9 @@ class Evento(Base):
         CheckConstraint(
             f"status_novo IN ({_montar_lista_sql(STATUS_PEDIDO)})", name="status_novo_valido"
         ),
+        CheckConstraint(
+            f"ajuste_novo IN ({_montar_lista_sql(AJUSTES_NOVOS)})", name="ajuste_novo_valido"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -141,6 +151,7 @@ class Evento(Base):
     tipo: Mapped[str] = mapped_column(String(30))
     status_novo: Mapped[str | None] = mapped_column(String(30))
     mensagem: Mapped[str | None] = mapped_column(Text)
+    ajuste_novo: Mapped[str | None] = mapped_column(String(10))
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

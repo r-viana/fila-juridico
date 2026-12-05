@@ -8,11 +8,18 @@ from sqlalchemy.orm import Session
 from app.banco import obter_sessao
 from app.esquemas.pedidos import DadosNovoPedido, PedidoDetalhe, RespostaTiposDemanda
 from app.modelos import Usuario
-from app.rotas.dependencias import exigir_perfil, exigir_solicitante, verificar_cabecalho_app
+from app.rotas.dependencias import (
+    Identificador,
+    exigir_perfil,
+    exigir_solicitante,
+    verificar_cabecalho_app,
+)
 from app.servicos import datas, validacao_arquivo
 from app.servicos.armazenamento import Armazenamento, ErroArmazenamento, obter_armazenamento
 from app.servicos.pedidos import (
     CotaArmazenamentoAtingida,
+    PedidoNaoEncontrado,
+    buscar_pedido_permitido,
     criar_pedido,
     detalhar_pedido,
     listar_pedidos_do_solicitante,
@@ -25,6 +32,23 @@ roteador = APIRouter(prefix="/api", tags=["pedidos"])
 MENSAGEM_PEDIDO_INVALIDO = "Confira os campos destacados."
 MENSAGEM_COTA_ATINGIDA = "Limite de armazenamento da demonstração atingido."
 MENSAGEM_FALHA_ENVIO_ANEXO = "Não foi possível enviar o anexo agora. Tente novamente em instantes."
+MENSAGEM_PEDIDO_NAO_ENCONTRADO = "Pedido não encontrado."
+
+LIMITES_FORMULARIO_COM_ANEXO = {
+    "max_files": 1,
+    "max_fields": 1,
+    "max_part_size": validacao_arquivo.LIMITE_BYTES_PARTE_PEDIDO,
+}
+
+
+def ler_arquivo_enviado(arquivo: UploadFile | None) -> ArquivoRecebido | None:
+    if arquivo is None:
+        return None
+    conteudo = arquivo.file.read(validacao_arquivo.LIMITE_BYTES_ANEXO + 1)
+    # Parte "arquivo" vazia (sem nome e sem bytes) conta como ausente.
+    if not arquivo.filename and not conteudo:
+        return None
+    return ArquivoRecebido(nome_enviado=arquivo.filename or "", conteudo=conteudo)
 
 
 @roteador.get("/tipos-demanda", response_model=RespostaTiposDemanda)
@@ -42,11 +66,7 @@ def listar_tipos_demanda(
     status_code=201,
     response_model=PedidoDetalhe,
     max_body_size=validacao_arquivo.LIMITE_BYTES_CORPO_PEDIDO,
-    form_limits={
-        "max_files": 1,
-        "max_fields": 1,
-        "max_part_size": validacao_arquivo.LIMITE_BYTES_PARTE_PEDIDO,
-    },
+    form_limits=LIMITES_FORMULARIO_COM_ANEXO,
 )
 def abrir_pedido(
     solicitante: Annotated[Usuario, Depends(exigir_solicitante)],
@@ -63,14 +83,7 @@ def abrir_pedido(
             erro.errors(include_input=False, include_url=False, include_context=False)
         ) from None
 
-    arquivo_recebido: ArquivoRecebido | None = None
-    if arquivo is not None:
-        conteudo = arquivo.file.read(validacao_arquivo.LIMITE_BYTES_ANEXO + 1)
-        # Parte "arquivo" vazia (sem nome e sem bytes) conta como ausente.
-        if arquivo.filename or conteudo:
-            arquivo_recebido = ArquivoRecebido(
-                nome_enviado=arquivo.filename or "", conteudo=conteudo
-            )
+    arquivo_recebido = ler_arquivo_enviado(arquivo)
 
     try:
         novo_pedido = criar_pedido(sessao, solicitante, entrada, arquivo_recebido, armazenamento)
@@ -83,7 +96,7 @@ def abrir_pedido(
         raise HTTPException(status_code=503, detail=MENSAGEM_COTA_ATINGIDA) from None
     except ErroArmazenamento:
         raise HTTPException(status_code=503, detail=MENSAGEM_FALHA_ENVIO_ANEXO) from None
-    return detalhar_pedido(novo_pedido)
+    return detalhar_pedido(novo_pedido, solicitante)
 
 
 @roteador.get("/meus-pedidos", response_model=list[PedidoDetalhe])
@@ -95,6 +108,21 @@ def listar_meus_pedidos(
     # Dados pessoais: nada de cache, como em GET /api/sessao.
     resposta.headers["Cache-Control"] = "no-store"
     return [
-        detalhar_pedido(pedido)
+        detalhar_pedido(pedido, solicitante)
         for pedido in listar_pedidos_do_solicitante(sessao, solicitante.id)
     ]
+
+
+@roteador.get("/pedidos/{pedido_id}", response_model=PedidoDetalhe)
+def obter_pedido(
+    pedido_id: Identificador,
+    resposta: Response,
+    usuario: Annotated[Usuario, Depends(exigir_perfil("solicitante", "juridico"))],
+    sessao: Annotated[Session, Depends(obter_sessao)],
+) -> PedidoDetalhe:
+    resposta.headers["Cache-Control"] = "no-store"
+    try:
+        pedido = buscar_pedido_permitido(sessao, pedido_id, usuario)
+    except PedidoNaoEncontrado:
+        raise HTTPException(status_code=404, detail=MENSAGEM_PEDIDO_NAO_ENCONTRADO) from None
+    return detalhar_pedido(pedido, usuario)

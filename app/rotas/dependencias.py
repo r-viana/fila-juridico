@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Path, Request
 from sqlalchemy.orm import Session
 
 from app.banco import obter_sessao
@@ -9,6 +9,9 @@ from app.modelos import Usuario
 from app.perfis import Perfil
 from app.servicos.usuarios import buscar_usuario_ativo
 from app.sessao_login import ler_usuario_id
+
+# Limite do INTEGER do PostgreSQL: um id maior daria erro no banco em vez de 422.
+Identificador = Annotated[int, Path(ge=1, le=2147483647)]
 
 
 def obter_usuario_atual(

@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, StrictBool
 
-from app.dominio_pedidos import StatusPedido, TipoEvento
+from app.dominio_pedidos import AjusteNovo, AjustePrioridade, StatusPedido, TipoEvento
 from app.tipos_demanda import FaixaValor, TipoCampo
 
 
@@ -79,6 +79,14 @@ class EventoPublico(BaseModel):
     tipo: TipoEvento
     status_novo: StatusPedido | None
     mensagem: str | None
+    ajuste_novo: AjusteNovo | None
+    autor_nome: str
+    criado_em: datetime
+
+
+class AjustePublico(BaseModel):
+    ajuste: AjustePrioridade
+    motivo: str
     autor_nome: str
     criado_em: datetime
 
@@ -104,6 +112,11 @@ class PedidoDetalhe(BaseModel):
     justificativa_prazo_curto: str | None
     faixa_valor_rotulo: str | None
     responsavel_nome: str | None
+    solicitante_nome: str
+    solicitante_area: str | None
+    ajuste: AjustePublico | None
+    # Calculadas pela máquina de estados para quem está vendo; cada ação é validada de novo.
+    acoes: list[str]
     acao_necessaria: str | None
     respostas: list[RespostaCampo]
     checklist: list[str]

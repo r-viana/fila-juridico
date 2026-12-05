@@ -1,10 +1,10 @@
-import logging
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.esquemas.pedidos import (
+    AjustePublico,
     AnexoPublico,
     CampoPublico,
     DadosNovoPedido,
@@ -20,7 +20,10 @@ from app.esquemas.pedidos import (
 )
 from app.modelos import Anexo, Evento, Pedido, Usuario
 from app.servicos import datas, validacao_arquivo
-from app.servicos.armazenamento import Armazenamento, gerar_caminho_objeto
+from app.servicos.armazenamento import Armazenamento
+from app.servicos.fluxo import STATUS_ABERTOS, acoes_permitidas
+# CotaArmazenamentoAtingida continua importável deste módulo.
+from app.servicos.gravacao_anexo import CotaArmazenamentoAtingida, gravar_com_anexo
 from app.servicos.validacao_pedido import (
     PRAZO_MAXIMO_DIAS,
     ArquivoRecebido,
@@ -34,10 +37,11 @@ from app.tipos_demanda import (
     obter_tipo,
 )
 
-logger = logging.getLogger(__name__)
+# Rótulo do anexo sem campo do tipo, ou seja, o enviado na resposta a um complemento.
+ROTULO_ANEXO_COMPLEMENTO = "Complemento"
 
 
-class CotaArmazenamentoAtingida(Exception):
+class PedidoNaoEncontrado(Exception):
     pass
 
 
@@ -89,14 +93,6 @@ def _montar_pedido(
     return pedido
 
 
-def _desfazer(sessao: Session) -> None:
-    # Nunca troca a exceção original que está subindo.
-    try:
-        sessao.rollback()
-    except Exception as erro_rollback:
-        logger.warning("Falha no rollback: %s", type(erro_rollback).__name__)
-
-
 def criar_pedido(
     sessao: Session,
     solicitante: Usuario,
@@ -115,43 +111,13 @@ def criar_pedido(
         sessao.commit()
         return pedido
 
-    anexo = validado.anexo
-    usado = sessao.scalar(select(func.coalesce(func.sum(Anexo.tamanho_bytes), 0)))
-    if usado + anexo.tamanho_bytes > validacao_arquivo.COTA_TOTAL_BYTES:
-        raise CotaArmazenamentoAtingida()
+    def preparar(caminho: str) -> Pedido:
+        pedido = _montar_pedido(validado, solicitante_id, agora, caminho=caminho)
+        sessao.add(pedido)
+        return pedido
 
-    # Devolve a conexão ao pooler antes do upload (até 15 s): sem isso, a transação aberta
-    # por obter_usuario_atual seguraria uma conexão do servidor durante todo o envio.
-    # Daqui em diante, `solicitante` está expirado; só solicitante_id é usado.
-    sessao.rollback()
-
-    # O objeto é gravado antes da linha: o banco nunca aponta para um objeto inexistente.
-    # ErroArmazenamento aqui sobe direto, sem nada gravado no banco.
-    caminho = gerar_caminho_objeto(anexo.extensao)
-    armazenamento.enviar(caminho, anexo.conteudo, anexo.tipo_mime)
-
-    pedido = _montar_pedido(validado, solicitante_id, agora, caminho=caminho)
-    sessao.add(pedido)
-    try:
-        sessao.flush()
-    except Exception:
-        # Falha no flush: o banco certamente não gravou nada, então o objeto é removido.
-        _desfazer(sessao)
-        try:
-            armazenamento.remover(caminho)
-        except Exception:
-            logger.warning("Objeto órfão no armazenamento: %s", caminho)
-        raise
-
-    try:
-        sessao.commit()
-    except Exception:
-        # Resultado ambíguo: o servidor pode ter confirmado antes de a conexão cair.
-        # Por isso o objeto NÃO é removido; o caminho fica no log.
-        _desfazer(sessao)
-        logger.warning("Possível objeto órfão no armazenamento: %s", caminho)
-        raise
-    return pedido
+    # gravar_com_anexo faz rollback: daqui em diante, `solicitante` está expirado.
+    return gravar_com_anexo(sessao, validado.anexo, armazenamento, preparar)
 
 
 def listar_pedidos_do_solicitante(sessao: Session, solicitante_id: int) -> list[Pedido]:
@@ -160,6 +126,7 @@ def listar_pedidos_do_solicitante(sessao: Session, solicitante_id: int) -> list[
         .where(Pedido.solicitante_id == solicitante_id)
         .order_by(Pedido.criado_em.desc(), Pedido.id.desc())
         .options(
+            selectinload(Pedido.solicitante),
             selectinload(Pedido.responsavel),
             selectinload(Pedido.eventos).selectinload(Evento.autor),
             selectinload(Pedido.anexos),
@@ -191,9 +158,9 @@ def _montar_respostas(pedido: Pedido) -> list[RespostaCampo]:
     return respostas
 
 
-def _rotulo_campo_anexo(pedido: Pedido, campo: str | None) -> str | None:
+def _rotulo_campo_anexo(pedido: Pedido, campo: str | None) -> str:
     if campo is None:
-        return None
+        return ROTULO_ANEXO_COMPLEMENTO
     tipo = obter_tipo(pedido.tipo)
     if tipo is not None:
         for campo_tipo in tipo.campos:
@@ -211,7 +178,22 @@ def _acao_necessaria(pedido: Pedido) -> str | None:
     return None
 
 
-def detalhar_pedido(pedido: Pedido) -> PedidoDetalhe:
+def montar_ajuste(pedido: Pedido) -> AjustePublico | None:
+    # Em pedido encerrado o ajuste não vale mais; o histórico continua nos eventos.
+    if pedido.ajuste_prioridade is None or pedido.status not in STATUS_ABERTOS:
+        return None
+    for evento in reversed(pedido.eventos):
+        if evento.tipo == "prioridade_ajustada":
+            return AjustePublico(
+                ajuste=pedido.ajuste_prioridade,
+                motivo=evento.mensagem or "",
+                autor_nome=evento.autor.nome,
+                criado_em=evento.criado_em,
+            )
+    return None
+
+
+def detalhar_pedido(pedido: Pedido, quem_ve: Usuario) -> PedidoDetalhe:
     tipo = obter_tipo(pedido.tipo)
     return PedidoDetalhe(
         id=pedido.id,
@@ -226,6 +208,12 @@ def detalhar_pedido(pedido: Pedido) -> PedidoDetalhe:
         justificativa_prazo_curto=pedido.justificativa_prazo_curto,
         faixa_valor_rotulo=obter_rotulo_faixa_valor(pedido.faixa_valor),
         responsavel_nome=pedido.responsavel.nome if pedido.responsavel is not None else None,
+        solicitante_nome=pedido.solicitante.nome,
+        solicitante_area=pedido.solicitante.area,
+        ajuste=montar_ajuste(pedido),
+        acoes=list(
+            acoes_permitidas(pedido.status, quem_ve.perfil, pedido.responsavel_id == quem_ve.id)
+        ),
         acao_necessaria=_acao_necessaria(pedido),
         respostas=_montar_respostas(pedido),
         checklist=list(pedido.checklist),
@@ -234,6 +222,7 @@ def detalhar_pedido(pedido: Pedido) -> PedidoDetalhe:
                 tipo=evento.tipo,
                 status_novo=evento.status_novo,
                 mensagem=evento.mensagem,
+                ajuste_novo=evento.ajuste_novo,
                 autor_nome=evento.autor.nome,
                 criado_em=evento.criado_em,
             )
@@ -309,3 +298,42 @@ def buscar_anexo_permitido(sessao: Session, anexo_id: int, usuario: Usuario) -> 
     if anexo is None:
         raise AnexoNaoEncontrado()
     return anexo
+
+
+def buscar_pedido(
+    sessao: Session,
+    pedido_id: int,
+    *,
+    solicitante_id: int | None = None,
+    com_trava: bool = False,
+) -> Pedido:
+    """Com solicitante_id, só alcança pedidos dele (filtro na própria consulta).
+
+    com_trava: SELECT ... FOR UPDATE com populate_existing, para a conferência da máquina
+    de estados e a escrita acontecerem na mesma transação, sobre o estado atual.
+    """
+    consulta = select(Pedido).where(Pedido.id == pedido_id)
+    if solicitante_id is not None:
+        consulta = consulta.where(Pedido.solicitante_id == solicitante_id)
+    if com_trava:
+        # As coleções já vêm carregadas: acrescentar evento e anexo depois não dispara
+        # consulta nem autoflush no meio da escrita.
+        consulta = (
+            consulta.options(selectinload(Pedido.eventos), selectinload(Pedido.anexos))
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    pedido = sessao.scalar(consulta)
+    if pedido is None:
+        raise PedidoNaoEncontrado()
+    return pedido
+
+
+def buscar_pedido_permitido(
+    sessao: Session, pedido_id: int, usuario: Usuario, *, com_trava: bool = False
+) -> Pedido:
+    if usuario.perfil == "solicitante":
+        return buscar_pedido(sessao, pedido_id, solicitante_id=usuario.id, com_trava=com_trava)
+    if usuario.perfil == "juridico":
+        return buscar_pedido(sessao, pedido_id, com_trava=com_trava)
+    raise PedidoNaoEncontrado()

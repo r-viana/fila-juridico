@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.configuracoes import DIRETORIO_STATIC
-from app.rotas import anexos, autenticacao, paginas, pedidos, saude, usuarios
+from app.rotas import acoes, anexos, autenticacao, fila, paginas, pedidos, saude, usuarios
 
 app = FastAPI()
 
@@ -11,6 +11,8 @@ app.include_router(autenticacao.roteador)
 app.include_router(usuarios.roteador)
 app.include_router(pedidos.roteador)
 app.include_router(anexos.roteador)
+app.include_router(fila.roteador)
+app.include_router(acoes.roteador)
 app.include_router(paginas.roteador)
 
 # Tudo em static/ é público e servido pela CDN, sem middleware nem Depends;

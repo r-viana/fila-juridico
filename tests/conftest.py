@@ -3,7 +3,7 @@ import json
 import socket
 import urllib.request
 import zipfile
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
 
 import pytest
@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 from app.banco import obter_sessao
 from app.configuracoes import Configuracoes, obter_configuracoes
 from app.main import app
-from app.modelos import Base, Usuario
+from app.modelos import Base, Evento, Pedido, Usuario
 from app.servicos.armazenamento import ErroArmazenamento, obter_armazenamento
 from app.servicos.senhas import gerar_hash_senha
 
@@ -295,3 +295,55 @@ def enviar_pedido(cliente, corpo, arquivo=ARQUIVO_PDF_PADRAO, cabecalho=True):
         partes["arquivo"] = arquivo
     cabecalhos = {"X-Requisicao-App": "1"} if cabecalho else {}
     return cliente.post("/api/pedidos", files=partes, headers=cabecalhos)
+
+
+# ---------------------------------------------------------------- Bloco 3
+
+CABECALHO_APP = {"X-Requisicao-App": "1"}
+
+
+@pytest.fixture
+def inserir_pedido(fabrica_teste):
+    """Grava um pedido direto no banco, na situação pedida. Devolve o id.
+
+    `dias` é a distância entre HOJE_FIXO e a data-limite.
+    """
+
+    def inserir(
+        solicitante,
+        *,
+        status="recebida",
+        responsavel=None,
+        dias=10,
+        tipo="parecer",
+        faixa_valor=None,
+        aberto_ha=0,
+        titulo="Pedido de teste",
+    ):
+        aberto_em = AGORA_FIXO - timedelta(days=aberto_ha)
+        with fabrica_teste() as sessao:
+            pedido = Pedido(
+                tipo=tipo,
+                titulo=titulo,
+                status=status,
+                solicitante_id=solicitante.id,
+                responsavel_id=responsavel.id if responsavel is not None else None,
+                dados={},
+                checklist=[],
+                faixa_valor=faixa_valor,
+                data_limite=HOJE_FIXO + timedelta(days=dias),
+                criado_em=aberto_em,
+            )
+            pedido.eventos.append(
+                Evento(
+                    tipo="criado",
+                    status_novo="recebida",
+                    autor_id=solicitante.id,
+                    criado_em=aberto_em,
+                )
+            )
+            sessao.add(pedido)
+            sessao.commit()
+            return pedido.id
+
+    return inserir

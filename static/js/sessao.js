@@ -40,6 +40,23 @@ const ROTULOS_EVENTO = {
   comentario: "Comentário",
 };
 
+const ROTULOS_AJUSTE = {
+  topo: "topo da fila",
+  fim: "fim da fila",
+  normal: "voltou à regra",
+};
+
+function descreverEvento(evento) {
+  const rotulo = ROTULOS_EVENTO[evento.tipo] || evento.tipo;
+  if (evento.ajuste_novo) {
+    return rotulo + ": " + (ROTULOS_AJUSTE[evento.ajuste_novo] || evento.ajuste_novo);
+  }
+  if (evento.status_novo) {
+    return rotulo + ": " + (ROTULOS_STATUS[evento.status_novo] || evento.status_novo);
+  }
+  return rotulo;
+}
+
 async function chamarApi(metodo, caminho, corpo) {
   // X-Requisicao-App em todas as chamadas: segunda camada contra CSRF nas rotas multipart.
   const opcoes = {

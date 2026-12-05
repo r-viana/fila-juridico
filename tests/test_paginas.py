@@ -31,6 +31,7 @@ def test_scripts_das_paginas_sao_servidos(cliente):
         "/static/js/admin.js",
         "/static/js/meus_pedidos.js",
         "/static/js/novo_pedido.js",
+        "/static/js/juridico.js",
     ):
         assert cliente.get(caminho).status_code == 200, caminho
 
@@ -61,6 +62,7 @@ def test_front_nao_insere_html_vindo_do_servidor():
         "novo_pedido.html",
         "js/meus_pedidos.js",
         "js/novo_pedido.js",
+        "js/juridico.js",
     } <= lidos
 
 
@@ -80,7 +82,13 @@ def test_front_nao_vincula_dados_em_href_ou_src():
             assert proibido not in conteudo, f"{proibido} em {nome}"
         lidos.add(nome)
 
-    assert {"novo_pedido.html", "solicitante.html", "js/meus_pedidos.js"} <= lidos
+    assert {
+        "novo_pedido.html",
+        "solicitante.html",
+        "js/meus_pedidos.js",
+        "juridico.html",
+        "js/juridico.js",
+    } <= lidos
 
 
 def test_atribuicao_de_url_so_em_baixar_anexo():

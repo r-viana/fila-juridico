@@ -21,7 +21,7 @@
       </p>
     </header>
 
-    <p class="aviso" x-show="avisoCriado" x-text="avisoCriado"></p>
+    <p class="aviso" x-show="aviso" x-text="aviso"></p>
     <p x-show="carregando">Carregando...</p>
     <p class="erro" x-show="erroCarga" x-text="erroCarga"></p>
 
@@ -52,8 +52,49 @@
               <span class="selo-alerta" x-show="pedido.prazo_curto">Prazo curto solicitado</span>
             </p>
             <p x-text="pedido.responsavel_nome ? 'Responsável: ' + pedido.responsavel_nome : 'Aguardando atribuição'"></p>
-            <p class="aviso" x-show="grupo.destaque && pedido.acao_necessaria"
+            <p class="aviso texto-livre" x-show="grupo.destaque && pedido.acao_necessaria"
                x-text="'O Jurídico pediu: ' + (pedido.acao_necessaria || '')"></p>
+            <p class="aviso texto-livre" x-show="pedido.ajuste"
+               x-text="pedido.ajuste ? 'O Jurídico moveu este pedido para o ' + (pedido.ajuste.ajuste === 'topo' ? 'topo' : 'fim') + ' da fila: ' + pedido.ajuste.motivo : ''"></p>
+
+            <template x-if="pedido.acoes.includes('responder')">
+              <div class="acao">
+                <label>
+                  Sua resposta (mínimo de 10 caracteres)
+                  <textarea x-model="estados[pedido.id].resposta" rows="4" maxlength="4000"></textarea>
+                </label>
+                <label>
+                  Anexo (opcional, até 4 MB)
+                  <input type="file" :accept="regrasAnexo.extensoes.join(',')"
+                         @change="escolherArquivo(pedido.id, $event)">
+                </label>
+                <span class="ajuda" x-show="estados[pedido.id].arquivoInfo"
+                      x-text="estados[pedido.id].arquivoInfo ? estados[pedido.id].arquivoInfo.nome + ' (' + formatarTamanho(estados[pedido.id].arquivoInfo.tamanho) + ')' : ''"></span>
+                <span class="ajuda">O prazo continua correndo.</span>
+                <button type="button" :disabled="estados[pedido.id].enviando"
+                        @click="responder(pedido.id)">Enviar resposta</button>
+              </div>
+            </template>
+
+            <template x-if="pedido.acoes.includes('cancelar')">
+              <div class="acao">
+                <button type="button" x-show="!estados[pedido.id].cancelando"
+                        @click="estados[pedido.id].cancelando = true">Cancelar pedido</button>
+                <div x-show="estados[pedido.id].cancelando">
+                  <label>
+                    Motivo do cancelamento (mínimo de 10 caracteres)
+                    <textarea x-model="estados[pedido.id].motivoCancelamento" rows="2" maxlength="4000"></textarea>
+                  </label>
+                  <span class="ajuda">O cancelamento não pode ser desfeito.</span>
+                  <button type="button" :disabled="estados[pedido.id].enviando"
+                          @click="cancelar(pedido.id)">Confirmar cancelamento</button>
+                  <button type="button" @click="estados[pedido.id].cancelando = false">Voltar</button>
+                </div>
+              </div>
+            </template>
+
+            <!-- Fora dos blocos condicionais: o erro continua visível quando o formulário some. -->
+            <p class="erro" x-show="estados[pedido.id].erro" x-text="estados[pedido.id].erro"></p>
 
             <button type="button" @click="alternar(pedido.id)"
                     x-text="abertos[pedido.id] ? 'Ocultar' : 'Ver detalhes'"></button>
@@ -120,7 +161,7 @@
                     <span x-text="formatarDataHora(evento.criado_em)"></span>
                     <strong x-text="descreverEvento(evento)"></strong>
                     <span x-text="'por ' + evento.autor_nome"></span>
-                    <p x-show="evento.mensagem" x-text="evento.mensagem"></p>
+                    <p class="texto-livre" x-show="evento.mensagem" x-text="evento.mensagem"></p>
                   </li>
                 </template>
               </ol>
