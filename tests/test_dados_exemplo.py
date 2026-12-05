@@ -5,6 +5,7 @@ import app.criar_dados_exemplo as criar_dados_exemplo
 from app.demonstracao import CONTAS_DEMONSTRACAO, SENHA_DEMONSTRACAO
 from app.modelos import Usuario
 from app.servicos.dados_exemplo import (
+    ContaNaoProtegida,
     garantir_administrador_inicial,
     garantir_contas_demonstracao,
 )
@@ -89,3 +90,40 @@ def test_comando_recusa_admin_email_de_conta_de_demonstracao(monkeypatch, capsys
         "ADMIN_EMAIL não pode ser o e-mail de uma conta de demonstração."
     )
     assert "marina" not in capturado.err.lower()
+
+
+@pytest.mark.parametrize("perfil", ["administrador", "juridico"])
+def test_conta_nao_protegida_nao_vira_administrador_inicial(sessao_banco, criar_usuario, perfil):
+    existente = criar_usuario(perfil, email="visitante@teste.example.com")
+
+    with pytest.raises(ContaNaoProtegida):
+        garantir_administrador_inicial(
+            sessao_banco, "Administrador", "visitante@teste.example.com", "outra-senha-123"
+        )
+
+    gravado = sessao_banco.get(Usuario, existente.id)
+    assert (gravado.perfil, gravado.protegido) == (perfil, False)
+    assert gravado.hash_senha == existente.hash_senha
+
+
+def test_comando_recusa_admin_email_de_conta_nao_protegida(
+    monkeypatch, capsys, fabrica_teste, criar_usuario, sessao_banco
+):
+    criar_usuario("juridico", email="visitante@teste.example.com")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:s@h:6543/postgres")
+    monkeypatch.setenv("ADMIN_NOME", "Administrador do sistema")
+    monkeypatch.setenv("ADMIN_EMAIL", "visitante@teste.example.com")
+    monkeypatch.setenv("ADMIN_SENHA", "senha-de-teste-123")
+    monkeypatch.setattr(criar_dados_exemplo, "obter_fabrica_sessao", lambda: fabrica_teste)
+
+    with pytest.raises(SystemExit) as saida:
+        criar_dados_exemplo.executar()
+
+    assert saida.value.code == 1
+    erro = capsys.readouterr().err
+    assert "não protegido" in erro
+    assert "@" not in erro
+    usuario = sessao_banco.scalar(
+        select(Usuario).where(Usuario.email == "visitante@teste.example.com")
+    )
+    assert (usuario.perfil, usuario.protegido) == ("juridico", False)

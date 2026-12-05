@@ -39,6 +39,10 @@ def bloquear_env(monkeypatch):
     monkeypatch.setitem(Configuracoes.model_config, "env_file", None)
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("SUPABASE_CHAVE_SECRETA", raising=False)
+    # O psycopg conecta pela libpq, fora do bloqueio de socket: sem a URL, não há como um
+    # teste alcançar o banco real.
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL_MIGRACOES", raising=False)
     obter_configuracoes.cache_clear()
     yield
     obter_configuracoes.cache_clear()

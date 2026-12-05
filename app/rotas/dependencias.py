@@ -5,6 +5,7 @@ from fastapi import Depends, HTTPException, Path, Request
 from sqlalchemy.orm import Session
 
 from app.banco import obter_sessao
+from app.demonstracao import eh_administrador_inicial
 from app.modelos import Usuario
 from app.perfis import Perfil
 from app.servicos.usuarios import buscar_usuario_ativo
@@ -36,6 +37,14 @@ def exigir_perfil(*perfis: Perfil) -> Callable[..., Usuario]:
 
 exigir_administrador = exigir_perfil("administrador")
 exigir_solicitante = exigir_perfil("solicitante")
+
+
+def exigir_administrador_inicial(
+    usuario: Annotated[Usuario, Depends(exigir_administrador)],
+) -> Usuario:
+    if not eh_administrador_inicial(usuario):
+        raise HTTPException(status_code=403, detail="Você não tem permissão para esta ação.")
+    return usuario
 
 NOME_CABECALHO_APP = "X-Requisicao-App"
 

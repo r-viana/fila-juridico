@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 
+from app.modelos import Usuario
 from app.perfis import Area, Perfil
+from app.servicos.senhas import verificar_senha
 
 # Senha pública de propósito: aparece na tela de login para quem avalia o sistema.
 # Não é um segredo vazado. A proteção dessas contas é a coluna `protegido` (não podem
@@ -31,3 +33,19 @@ CONTAS_DEMONSTRACAO: tuple[ContaExemplo, ...] = (
         "Helena Ribeiro", "helena.ribeiro@example.com", "solicitante", "compliance", False
     ),
 )
+
+
+def eh_administrador_inicial(usuario: Usuario) -> bool:
+    """Diz se o usuário pode restaurar a demonstração.
+
+    A regra é por exclusão: TODO administrador protegido, fora da lista de demonstração e
+    com senha diferente da pública, pode restaurar.
+    """
+    return (
+        usuario.perfil == "administrador"
+        and usuario.protegido
+        and usuario.email not in {conta.email for conta in CONTAS_DEMONSTRACAO}
+        # Cobre uma conta de demonstração que saiu da lista (ou mudou de e-mail) e ficou no
+        # banco com a senha pública. Por último, porque o argon2 custa CPU.
+        and not verificar_senha(SENHA_DEMONSTRACAO, usuario.hash_senha)
+    )

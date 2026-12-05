@@ -228,3 +228,9 @@ button:disabled {
 .texto-livre {
   white-space: pre-line;
 }
+
+/* Ação sem volta. */
+.botao-perigo {
+  border: 1px solid #a00;
+  color: #a00;
+}

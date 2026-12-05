@@ -10,7 +10,11 @@ from app.banco import obter_fabrica_sessao
 from app.configuracoes import obter_configuracoes
 from app.demonstracao import CONTAS_DEMONSTRACAO
 from app.esquemas.usuarios import email_tem_formato_valido, normalizar_email
-from app.servicos.dados_exemplo import garantir_administrador_inicial, garantir_contas_demonstracao
+from app.servicos.dados_exemplo import (
+    ContaNaoProtegida,
+    garantir_administrador_inicial,
+    garantir_contas_demonstracao,
+)
 
 TAMANHO_MINIMO_SENHA_ADMIN = 12
 
@@ -47,9 +51,15 @@ def executar() -> None:
     with obter_fabrica_sessao()() as sessao:
         quantidade = garantir_contas_demonstracao(sessao)
         print(f"Contas de demonstração garantidas: {quantidade}")
-        garantir_administrador_inicial(
-            sessao, nome_admin, email_normalizado, senha_admin.get_secret_value()
-        )
+        try:
+            garantir_administrador_inicial(
+                sessao, nome_admin, email_normalizado, senha_admin.get_secret_value()
+            )
+        except ContaNaoProtegida:
+            _encerrar_com_erro(
+                "ADMIN_EMAIL já é de um usuário não protegido; ele não foi alterado. "
+                "Use outro e-mail."
+            )
         print("Administrador inicial garantido.")
 
 

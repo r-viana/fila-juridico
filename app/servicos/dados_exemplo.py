@@ -30,9 +30,15 @@ def _garantir_usuario(
     return usuario
 
 
-def garantir_contas_demonstracao(sessao: Session) -> int:
-    # Um único hash por execução, reaproveitado em todas as contas: cada hash argon2 custa CPU.
-    hash_senha = gerar_hash_senha(SENHA_DEMONSTRACAO)
+class ContaNaoProtegida(Exception):
+    pass
+
+
+def aplicar_contas_demonstracao(sessao: Session, hash_senha: str) -> int:
+    """Cria ou restaura as contas na sessão, sem commit.
+
+    O hash vem pronto para quem chama poder calculá-lo fora de uma transação.
+    """
     for conta in CONTAS_DEMONSTRACAO:
         _garantir_usuario(
             sessao,
@@ -42,11 +48,22 @@ def garantir_contas_demonstracao(sessao: Session) -> int:
             area=conta.area,
             hash_senha=hash_senha,
         )
-    sessao.commit()
     return len(CONTAS_DEMONSTRACAO)
 
 
+def garantir_contas_demonstracao(sessao: Session) -> int:
+    # Um único hash por execução, reaproveitado em todas as contas: cada hash argon2 custa CPU.
+    quantidade = aplicar_contas_demonstracao(sessao, gerar_hash_senha(SENHA_DEMONSTRACAO))
+    sessao.commit()
+    return quantidade
+
+
 def garantir_administrador_inicial(sessao: Session, nome: str, email: str, senha: str) -> Usuario:
+    # Uma conta não protegida foi criada por um visitante, que pode ter sessão aberta nela:
+    # promovê-la entregaria a ele a conta que pode restaurar a demonstração.
+    existente = sessao.scalar(select(Usuario).where(Usuario.email == email))
+    if existente is not None and not existente.protegido:
+        raise ContaNaoProtegida()
     usuario = _garantir_usuario(
         sessao,
         nome=nome,

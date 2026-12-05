@@ -96,6 +96,28 @@
         <button type="submit" :disabled="enviando">Criar usuário</button>
       </form>
     </section>
+
+    <section>
+      <h2>Restaurar a demonstração</h2>
+      <p class="erro" role="alert" x-show="erroRestaurar" x-text="erroRestaurar"></p>
+      <div class="aviso" role="status" x-show="resumoRestauracao.length">
+        <template x-for="linha in resumoRestauracao" :key="linha">
+          <p x-text="linha"></p>
+        </template>
+      </div>
+      <p x-show="podeRestaurar === false">Disponível apenas para o administrador do sistema.</p>
+      <form class="formulario" x-show="podeRestaurar === true" @submit.prevent="restaurar()">
+        <p class="aviso">
+          Apaga todos os pedidos, anexos e usuários criados. Não há como desfazer.
+        </p>
+        <label>
+          Digite RESTAURAR para confirmar
+          <input type="text" x-model="confirmacao" autocomplete="off" spellcheck="false">
+        </label>
+        <button type="submit" class="botao-perigo" :disabled="restaurando || confirmacao !== 'RESTAURAR'"
+          x-text="restaurando ? 'Restaurando...' : 'Restaurar a demonstração'"></button>
+      </form>
+    </section>
   </main>
 </body>
 </html>

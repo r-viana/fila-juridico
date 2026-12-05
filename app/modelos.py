@@ -132,7 +132,8 @@ class Pedido(Base):
 
 class Evento(Base):
     __tablename__ = "eventos"
-    # Append-only por convenção: não existe função nem rota que altere ou apague eventos.
+    # Append-only por convenção: no uso normal, nada altera ou apaga eventos. A única
+    # exceção é o restaurar da demonstração, que apaga tudo.
     __table_args__ = (
         CheckConstraint(f"tipo IN ({_montar_lista_sql(TIPOS_EVENTO)})", name="tipo_valido"),
         CheckConstraint(

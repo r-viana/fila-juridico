@@ -45,5 +45,6 @@ def test_toda_rota_da_api_fora_da_lista_publica_exige_login(cliente_com_banco):
         assert resposta.status_code == 401, (metodo, caminho)
         verificadas.append((metodo, caminho))
 
-    assert len(verificadas) >= 15
+    assert len(verificadas) >= 17
     assert ("GET", "/api/anexos/{anexo_id}") in verificadas
+    assert ("POST", "/api/demonstracao/restaurar") in verificadas

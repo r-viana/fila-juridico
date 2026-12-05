@@ -1,7 +1,7 @@
 """Pedidos de exemplo para a fila do Jurídico mostrar todas as situações.
 
 Todos os textos são fictícios. As datas são relativas ao dia da execução e envelhecem.
-Não há anexos nem acesso ao Storage.
+Não há acesso ao Storage: o anexo de exemplo, quando existe, é enviado por quem chama.
 """
 
 from dataclasses import dataclass
@@ -11,8 +11,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.demonstracao import CONTAS_DEMONSTRACAO
-from app.modelos import Evento, Pedido, Usuario
+from app.modelos import Anexo, Evento, Pedido, Usuario
 from app.servicos import datas
+from app.servicos.validacao_arquivo import AnexoValidado
 from app.tipos_demanda import TipoDemanda, obter_tipo
 
 BRUNO = "bruno.alves@example.com"
@@ -27,8 +28,21 @@ CAMILA = "camila.rocha@example.com"
 TITULO_ROTEIRO = "Roteiro de conferência: uso de marca em evento"
 
 
+# Único exemplo que recebe o anexo de demonstração, e o campo "arquivo" correspondente.
+TITULO_COM_ANEXO = "Contrato de infraestrutura de dados"
+CAMPO_ANEXO_EXEMPLO = "minuta"
+
+
 class ContasDemonstracaoAusentes(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class AnexoEnviado:
+    """Arquivo já validado e gravado no armazenamento."""
+
+    arquivo: AnexoValidado
+    caminho: str
 
 
 @dataclass(frozen=True)
@@ -94,7 +108,7 @@ def _dados_societario(tipo_ato: str, descricao: str) -> dict[str, str]:
 
 EXEMPLOS: tuple[ExemploPedido, ...] = (
     ExemploPedido(
-        titulo="Contrato de infraestrutura de dados",
+        titulo=TITULO_COM_ANEXO,
         solicitante=BRUNO,
         tipo="contrato_fornecedor",
         dados=_dados_fornecedor(
@@ -332,10 +346,32 @@ def _montar_exemplo(
     return pedido
 
 
-def criar_pedidos_exemplo(sessao: Session) -> tuple[int, int]:
-    """Cria só o que falta (título e solicitante); não apaga nem altera nada.
+def _anexar(pedido: Pedido, anexo: AnexoEnviado) -> None:
+    # Cópia: EXEMPLOS não muda. A frase "sem anexo" deixaria de ser verdade neste pedido.
+    pedido.dados = {
+        codigo: valor for codigo, valor in pedido.dados.items() if codigo != "observacoes"
+    }
+    evento_criado = pedido.eventos[0]
+    pedido.anexos.append(
+        Anexo(
+            evento=evento_criado,
+            campo=CAMPO_ANEXO_EXEMPLO,
+            nome_original=anexo.arquivo.nome,
+            caminho=anexo.caminho,
+            tipo_mime=anexo.arquivo.tipo_mime,
+            tamanho_bytes=anexo.arquivo.tamanho_bytes,
+            enviado_por_id=pedido.solicitante_id,
+            criado_em=evento_criado.criado_em,
+        )
+    )
 
-    Devolve (criados, pulados). Um único commit.
+
+def acrescentar_pedidos_exemplo(
+    sessao: Session, anexo: AnexoEnviado | None = None
+) -> tuple[int, int]:
+    """Acrescenta à sessão só o que falta (título e solicitante), sem commit.
+
+    Devolve (criados, pulados).
     """
     contas = _buscar_contas(sessao)
     agora = datas.agora_utc()
@@ -354,7 +390,19 @@ def criar_pedidos_exemplo(sessao: Session) -> tuple[int, int]:
             pulados += 1
             continue
         tipo = obter_tipo(exemplo.tipo)
-        sessao.add(_montar_exemplo(exemplo, tipo, contas, agora))
+        pedido = _montar_exemplo(exemplo, tipo, contas, agora)
+        if anexo is not None and exemplo.titulo == TITULO_COM_ANEXO:
+            _anexar(pedido, anexo)
+        sessao.add(pedido)
         criados += 1
-    sessao.commit()
     return criados, pulados
+
+
+def criar_pedidos_exemplo(sessao: Session) -> tuple[int, int]:
+    """Cria só o que falta (título e solicitante); não apaga nem altera nada.
+
+    Devolve (criados, pulados). Um único commit.
+    """
+    resultado = acrescentar_pedidos_exemplo(sessao)
+    sessao.commit()
+    return resultado

@@ -10,10 +10,14 @@ from app.servicos.dados_exemplo import garantir_contas_demonstracao
 from app.servicos.fila import montar_fila
 from app.servicos.pedidos_exemplo import (
     EXEMPLOS,
+    TITULO_COM_ANEXO,
     TITULO_ROTEIRO,
+    AnexoEnviado,
     ContasDemonstracaoAusentes,
+    acrescentar_pedidos_exemplo,
     criar_pedidos_exemplo,
 )
+from app.servicos.validacao_arquivo import validar_arquivo
 from app.servicos.validacao_pedido import ArquivoRecebido, validar_novo_pedido
 from app.tipos_demanda import obter_tipo
 from conftest import AGORA_FIXO, HOJE_FIXO, PDF_MINIMO
@@ -166,5 +170,52 @@ def test_conta_com_perfil_inesperado_interrompe(sessao_banco, contas):
 
     with pytest.raises(ContasDemonstracaoAusentes):
         criar_pedidos_exemplo(sessao_banco)
+
+    assert contar_pedidos(sessao_banco) == 0
+
+
+def montar_anexo_enviado():
+    return AnexoEnviado(
+        arquivo=validar_arquivo("minuta.pdf", PDF_MINIMO), caminho="pedidos/exemplo.pdf"
+    )
+
+
+def test_anexo_vai_so_para_um_pedido_e_ligado_a_abertura(sessao_banco, contas):
+    assert acrescentar_pedidos_exemplo(sessao_banco, montar_anexo_enviado()) == (12, 0)
+    sessao_banco.commit()
+
+    anexo = sessao_banco.scalars(select(Anexo)).one()
+    assert anexo.pedido.titulo == TITULO_COM_ANEXO
+    assert anexo.pedido.solicitante.email == "bruno.alves@example.com"
+    assert anexo.campo == obter_tipo(anexo.pedido.tipo).campo_arquivo.codigo
+    assert anexo.evento.tipo == "criado"
+    assert anexo.evento.pedido_id == anexo.pedido_id
+    assert anexo.enviado_por_id == anexo.pedido.solicitante_id
+    assert anexo.caminho == "pedidos/exemplo.pdf"
+    assert anexo.tamanho_bytes == len(PDF_MINIMO)
+    assert anexo.criado_em == anexo.evento.criado_em
+
+
+def test_frase_sem_anexo_sai_so_do_pedido_com_anexo(sessao_banco, contas):
+    acrescentar_pedidos_exemplo(sessao_banco, montar_anexo_enviado())
+    sessao_banco.commit()
+
+    consulta = select(Pedido).where(Pedido.tipo == "contrato_fornecedor")
+    for pedido in sessao_banco.scalars(consulta):
+        assert ("observacoes" in pedido.dados) == (pedido.titulo != TITULO_COM_ANEXO)
+    # A lista de exemplos não é alterada.
+    for exemplo in EXEMPLOS:
+        if exemplo.tipo == "contrato_fornecedor":
+            assert "observacoes" in exemplo.dados
+
+
+def test_acrescentar_nao_faz_commit(sessao_banco, contas, monkeypatch):
+    def commit_proibido():
+        pytest.fail("acrescentar_pedidos_exemplo não pode fazer commit")
+
+    monkeypatch.setattr(sessao_banco, "commit", commit_proibido)
+
+    acrescentar_pedidos_exemplo(sessao_banco)
+    sessao_banco.rollback()
 
     assert contar_pedidos(sessao_banco) == 0

@@ -2,6 +2,27 @@ function novoFormularioUsuario() {
   return { nome: "", email: "", perfil: "", area: "" };
 }
 
+const MENSAGEM_RESTAURACAO_INCERTA =
+  "Não foi possível confirmar. Recarregue a página antes de tentar de novo.";
+
+function resumirRestauracao(dados) {
+  const linhas = [
+    "Demonstração restaurada.",
+    "Pedidos apagados: " + dados.pedidos_apagados + ". Pedidos criados: " + dados.pedidos_criados + ".",
+    "Usuários removidos: " + dados.usuarios_removidos +
+      ". Arquivos removidos: " + dados.objetos_removidos + ".",
+  ];
+  if (!dados.pdf_criado) {
+    linhas.push("Atenção: o PDF de exemplo não foi enviado; o pedido ficou sem anexo.");
+  }
+  if (dados.objetos_restantes > 0) {
+    linhas.push(
+      "Atenção: arquivos antigos que sobraram no armazenamento: " + dados.objetos_restantes + "."
+    );
+  }
+  return linhas;
+}
+
 function paginaAdmin() {
   return {
     usuario: null,
@@ -11,12 +32,63 @@ function paginaAdmin() {
     erroFormulario: "",
     senhaCriada: null,
     enviando: false,
+    // null enquanto a resposta não chega, para não mostrar nem o formulário nem a recusa.
+    podeRestaurar: null,
+    confirmacao: "",
+    restaurando: false,
+    erroRestaurar: "",
+    resumoRestauracao: [],
 
     async init() {
       this.usuario = await exigirPerfil(["administrador"]);
       if (this.usuario) {
-        await this.carregar();
+        await Promise.all([this.carregar(), this.carregarDemonstracao()]);
       }
+    },
+
+    async carregarDemonstracao() {
+      const { status, dados } = await chamarApi("GET", "/api/demonstracao");
+      if (status === 401) {
+        location.replace("/login");
+        return;
+      }
+      if (status === 200 && dados) {
+        this.podeRestaurar = dados.pode_restaurar === true;
+        return;
+      }
+      this.erroRestaurar = "Não foi possível verificar a opção de restaurar. Recarregue a página.";
+    },
+
+    async restaurar() {
+      if (this.restaurando || this.confirmacao !== "RESTAURAR") {
+        return;
+      }
+      this.restaurando = true;
+      this.erroRestaurar = "";
+      this.resumoRestauracao = [];
+      const { status, dados } = await chamarApi("POST", "/api/demonstracao/restaurar", {
+        confirmacao: this.confirmacao,
+      });
+      this.restaurando = false;
+      // A palavra precisa ser digitada de novo a cada tentativa.
+      this.confirmacao = "";
+
+      if (status === 200 && dados) {
+        this.resumoRestauracao = resumirRestauracao(dados);
+        // A senha mostrada pode ser de um usuário que acabou de ser apagado.
+        this.senhaCriada = null;
+        await this.carregar();
+        return;
+      }
+      if (status === 401) {
+        location.replace("/login");
+        return;
+      }
+      if (status !== 0 && status !== 504 && dados && typeof dados.detail === "string") {
+        this.erroRestaurar = dados.detail;
+        return;
+      }
+      this.erroRestaurar = MENSAGEM_RESTAURACAO_INCERTA;
     },
 
     async carregar() {

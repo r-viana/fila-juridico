@@ -2,7 +2,8 @@
 
 Toda ação relê o pedido com trava, confere a máquina de estados e escreve na mesma
 transação. O relógio só é lido depois da trava: assim a linha do tempo fica na ordem em
-que as ações realmente aconteceram. Eventos são append-only.
+que as ações realmente aconteceram. Eventos são append-only; a única exceção é o restaurar
+da demonstração.
 """
 
 from datetime import datetime
