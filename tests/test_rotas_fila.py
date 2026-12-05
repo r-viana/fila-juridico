@@ -293,6 +293,36 @@ def test_cartao_informa_quando_foi_incluido_e_quando_pediram_informacoes(
     assert instante(cartao["criado_em"]) == incluido_em
 
 
+def test_ultimo_evento_id_muda_so_quando_ha_evento_novo(cenario, inserir_pedido, sessao_banco):
+    cliente, solicitante, _ = cenario
+    pedido_id = inserir_pedido(solicitante, titulo="alterado")
+    inserir_pedido(solicitante, titulo="parado")
+
+    def ids_por_titulo():
+        return {t: c["ultimo_evento_id"] for t, c in cartoes(obter_fila(cliente)).items()}
+
+    def maior_id_no_banco():
+        return sessao_banco.scalar(
+            select(func.max(Evento.id)).where(Evento.pedido_id == pedido_id)
+        )
+
+    antes = ids_por_titulo()
+    assert antes["alterado"] == maior_id_no_banco()
+    assert ids_por_titulo() == antes
+
+    ajustar(cliente, pedido_id, "topo")
+    depois_do_ajuste = ids_por_titulo()
+    assert depois_do_ajuste["alterado"] > antes["alterado"]
+    assert depois_do_ajuste["alterado"] == maior_id_no_banco()
+    assert depois_do_ajuste["parado"] == antes["parado"]
+
+    resposta = cliente.post(
+        f"/api/pedidos/{pedido_id}/assumir", json={"de_outro": False}, headers=CABECALHO_APP
+    )
+    assert resposta.status_code == 200
+    assert ids_por_titulo()["alterado"] > depois_do_ajuste["alterado"]
+
+
 def test_totais_dos_menus_separam_recebidos_de_em_atendimento(cenario, inserir_pedido):
     cliente, solicitante, juridico = cenario
     inserir_pedido(solicitante, dias=-1)

@@ -65,6 +65,7 @@ def _montar_cartao(pedido: Pedido, avaliacao: prioridade.Avaliacao, usuario_id: 
         ajuste=montar_ajuste(pedido),
         criado_em=pedido.criado_em,
         informacoes_pedidas_em=_informacoes_pedidas_em(pedido),
+        ultimo_evento_id=max((evento.id for evento in pedido.eventos), default=0),
     )
 
 

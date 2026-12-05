@@ -28,6 +28,8 @@ class CartaoFila(BaseModel):
     criado_em: datetime
     # Só preenchido enquanto o pedido aguarda o solicitante.
     informacoes_pedidas_em: datetime | None
+    # Maior id de evento do pedido: a tela compara para saber se houve algo novo.
+    ultimo_evento_id: int
 
 
 class SecaoFila(BaseModel):

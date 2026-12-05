@@ -14,6 +14,34 @@ const STATUS_ENCERRADOS = ["concluida", "cancelada"];
 const FILTRO_SEM_RESPONSAVEL = "sem";
 const PREFIXO_FILTRO_NOME = "nome:";
 
+const INTERVALO_CONSULTA_MS = 10000;
+// Sem limite, uma consulta presa impediria todas as seguintes.
+const TEMPO_LIMITE_CONSULTA_MS = 10000;
+const DURACAO_MARCA_MS = 60000;
+const ROTULOS_MARCA = {
+  novo: "Chegou agora",
+  atualizado: "Atualizado",
+};
+
+// Cada rascunho, a ação que o envia e as situações em que ela existe.
+const RASCUNHOS = [
+  { campo: "complemento", acao: "pedir_complemento", rotulo: "Pedido de informações", status: ["em_analise"] },
+  { campo: "retomada", acao: "retomar_analise", rotulo: "Retomada da análise", status: ["aguardando_solicitante"] },
+  { campo: "conclusao", acao: "concluir", rotulo: "Mensagem de conclusão", status: ["em_analise"] },
+  {
+    campo: "motivo",
+    acao: "ajustar_prioridade",
+    rotulo: "Motivo do ajuste de prioridade",
+    status: ["recebida", "em_analise", "aguardando_solicitante"],
+  },
+  {
+    campo: "cancelamento",
+    acao: "cancelar",
+    rotulo: "Motivo do cancelamento",
+    status: ["recebida", "em_analise", "aguardando_solicitante"],
+  },
+];
+
 function contarDias(dias) {
   return Math.abs(dias) === 1 ? "1 dia" : Math.abs(dias) + " dias";
 }
@@ -77,6 +105,51 @@ function mensagemDeErroDaAcao(status, dados) {
   return "Não foi possível concluir a ação agora. Tente novamente.";
 }
 
+// Elementos que servem de referência para a tela não "pular" quando algo muda acima.
+const SELETOR_REFERENCIA =
+  "main .linha-pedido, main .colunas h2, main .colunas dt, main .colunas li, main .formulario-acao";
+
+function visivel(elemento) {
+  return elemento.isConnected && elemento.getClientRects().length > 0;
+}
+
+// Aplica uma mudança de dados mantendo no mesmo lugar o que a pessoa está vendo. O
+// campo em uso manda; sem ele, vale o deslocamento da maioria das referências (uma
+// linha que mudou de posição não arrasta a tela).
+function aplicarSemMoverTela(componente, aplicar) {
+  const campo = document.activeElement;
+  const emUso = campo && campo.matches("main textarea, main input, main select") ? [campo] : [];
+  const abaixoDoTopo = Array.from(document.querySelectorAll(SELETOR_REFERENCIA))
+    .filter((elemento) => visivel(elemento) && elemento.getBoundingClientRect().top >= 0)
+    .slice(0, 5);
+  const medir = (elemento) => ({ elemento, topo: elemento.getBoundingClientRect().top });
+  const campos = emUso.filter(visivel).map(medir);
+  const outros = abaixoDoTopo.map(medir);
+
+  aplicar();
+  // No alto da página não há o que compensar: o aviso novo deve aparecer.
+  if (window.scrollY === 0) {
+    return;
+  }
+  componente.$nextTick(() =>
+    requestAnimationFrame(() => {
+      const deslocamentos = (referencias) =>
+        referencias
+          .filter(({ elemento }) => visivel(elemento))
+          .map(({ elemento, topo }) => Math.round(elemento.getBoundingClientRect().top - topo));
+      let valores = deslocamentos(campos);
+      if (valores.length === 0) {
+        valores = deslocamentos(outros);
+      }
+      const vezes = (valor) => valores.filter((item) => item === valor).length;
+      const deslocamento = valores.sort((a, b) => vezes(b) - vezes(a))[0];
+      if (deslocamento) {
+        window.scrollBy(0, deslocamento);
+      }
+    })
+  );
+}
+
 // Um rascunho por ação, para um texto nunca ser enviado pelo botão de outra.
 function criarEstadoDoPedido() {
   return {
@@ -91,11 +164,26 @@ function criarEstadoDoPedido() {
 }
 
 function paginaJuridico() {
+  // Controle da consulta periódica. Fica fora do objeto: a tela não depende disto.
+  let temporizador = null;
+  let consultaEmVoo = null;
+  let repetirConsulta = false;
+  let encerrada = false;
+  // Muda no começo e no fim de cada ação: resposta pedida antes disso é descartada.
+  let sequencia = 0;
+  let acoesEmAndamento = 0;
+  // id do pedido -> último evento já visto; nulo até a primeira carga, que não destaca nada.
+  let eventosConhecidos = null;
+  // Pedidos em que o próprio usuário acabou de agir: o evento dele não vira "Atualizado".
+  const acoesProprias = new Set();
+  let numeroDaMarca = 0;
+
   return {
     usuario: null,
     carregando: true,
-    atualizando: false,
     erroCarga: "",
+    // id do pedido -> destaque temporário de novidade.
+    marcas: {},
     fila: null,
     mostrarRegra: false,
     aviso: "",
@@ -113,6 +201,8 @@ function paginaJuridico() {
     formularios: {},
     detalhes: {},
     errosDetalhe: {},
+    // Pedidos que o servidor respondeu não existirem mais.
+    sumidos: {},
     baixando: {},
     errosDownload: {},
 
@@ -122,8 +212,18 @@ function paginaJuridico() {
         return;
       }
       this.lerRota();
+      // A compensação da rolagem é feita aqui (aplicarSemMoverTela); a do navegador,
+      // que nem todos têm, somaria o mesmo deslocamento duas vezes.
+      document.documentElement.style.overflowAnchor = "none";
       window.addEventListener("hashchange", () => this.mudarDeRota());
-      await this.carregar();
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          clearTimeout(temporizador);
+        } else {
+          this.consultar();
+        }
+      });
+      await this.consultar();
     },
 
     lerRota() {
@@ -141,10 +241,13 @@ function paginaJuridico() {
     async mudarDeRota() {
       this.aviso = "";
       this.avisoErro = "";
+      for (const estado of Object.values(this.estados)) {
+        estado.erro = "";
+      }
       this.lerRota();
       window.scrollTo(0, 0);
       if (this.pedidoId !== null) {
-        await this.buscarDetalhe(this.pedidoId);
+        await this.consultar();
       }
     },
 
@@ -368,7 +471,7 @@ function paginaJuridico() {
           ". A tela continua aberta para consulta."
         );
       }
-      return "Este pedido não está na fila carregada. Use o botão Atualizar.";
+      return "Este pedido não está na fila carregada. Ela é atualizada automaticamente.";
     },
 
     resumoDoPedido(detalhe) {
@@ -385,80 +488,220 @@ function paginaJuridico() {
       );
     },
 
-    // ------------------------------------------------------------------ carga
+    // ------------------------------------------------------------------ consulta periódica
 
-    async atualizar() {
-      this.aviso = "";
-      this.avisoErro = "";
-      for (const estado of Object.values(this.estados)) {
-        estado.erro = "";
+    // Nunca há duas consultas ao mesmo tempo: um pedido de consulta durante outra faz
+    // com que ela se repita ao terminar.
+    consultar() {
+      if (encerrada) {
+        return Promise.resolve();
       }
-      this.atualizando = true;
-      await this.carregar();
-      this.atualizando = false;
+      if (consultaEmVoo) {
+        repetirConsulta = true;
+        return consultaEmVoo;
+      }
+      clearTimeout(temporizador);
+      consultaEmVoo = this.rodarConsultas();
+      return consultaEmVoo;
     },
 
-    async carregar() {
-      const { status, dados } = await chamarApi("GET", "/api/fila");
-      this.carregando = false;
-      if (status === 401) {
-        location.replace("/login");
+    async rodarConsultas() {
+      try {
+        do {
+          repetirConsulta = false;
+          await this.executarConsulta();
+        } while (repetirConsulta && !encerrada);
+      } finally {
+        consultaEmVoo = null;
+        this.agendarConsulta();
+      }
+    },
+
+    // O próximo intervalo só começa depois que a consulta termina.
+    agendarConsulta() {
+      clearTimeout(temporizador);
+      if (!encerrada && !document.hidden) {
+        temporizador = setTimeout(() => this.consultar(), INTERVALO_CONSULTA_MS);
+      }
+    },
+
+    async executarConsulta() {
+      // Com ação em andamento a resposta seria descartada; a ação consulta ao terminar.
+      if (acoesEmAndamento > 0) {
         return;
       }
-      if (status !== 200 || !dados || !Array.isArray(dados.secoes)) {
-        this.erroCarga = "Não foi possível carregar a fila. Use o botão Atualizar.";
-      } else {
-        this.erroCarga = "";
-        const novos = dados.secoes.flatMap((secao) => secao.pedidos);
-        // Os estados nascem antes de a fila ser desenhada.
-        for (const cartao of novos) {
-          this.prepararEstado(cartao.id);
-        }
-        this.fila = dados;
-        this.descartarRascunhosVencidos(novos);
-      }
-      // O detalhe é buscado de novo: as ações possíveis podem ter mudado.
+      const inicio = sequencia;
+      const superada = () => inicio !== sequencia || acoesEmAndamento > 0;
+      // O pedido aberto vem primeiro, para a tela dele não esperar pela fila.
       if (this.pedidoId !== null) {
-        await this.buscarDetalhe(this.pedidoId);
+        await this.buscarDetalhe(this.pedidoId, superada);
+      }
+      if (!encerrada && !superada()) {
+        await this.buscarFila(superada);
       }
     },
 
-    descartarRascunhosVencidos(cartoes) {
-      const porId = new Map(cartoes.map((cartao) => [String(cartao.id), cartao]));
-      for (const [id, estado] of Object.entries(this.estados)) {
-        const cartao = porId.get(id);
-        if (!cartao) {
-          Object.assign(estado, { complemento: "", retomada: "", conclusao: "", cancelamento: "", motivo: "" });
-          this.formularios[id] = "";
-          continue;
-        }
-        if (cartao.status !== "em_analise") {
-          estado.complemento = "";
-          estado.conclusao = "";
-        }
-        if (cartao.status !== "aguardando_solicitante") {
-          estado.retomada = "";
-        }
-      }
+    irParaLogin() {
+      encerrada = true;
+      clearTimeout(temporizador);
+      location.replace("/login");
     },
 
-    async buscarDetalhe(id) {
-      const { status, dados } = await chamarApi("GET", "/api/pedidos/" + id);
-      if (status === 401) {
-        location.replace("/login");
+    async buscarFila(superada) {
+      const limite = AbortSignal.timeout(TEMPO_LIMITE_CONSULTA_MS);
+      const { status, dados } = await chamarApi("GET", "/api/fila", null, limite);
+      if (superada()) {
         return;
       }
+      if (status === 401) {
+        this.irParaLogin();
+        return;
+      }
+      aplicarSemMoverTela(this, () => this.aplicarFila(status, dados));
+    },
+
+    aplicarFila(status, dados) {
+      this.carregando = false;
+      if (status !== 200 || !dados || !Array.isArray(dados.secoes)) {
+        this.erroCarga = this.fila
+          ? "Não foi possível atualizar a fila. Esta é a última carregada; nova tentativa em instantes."
+          : "Não foi possível carregar a fila. Nova tentativa em instantes.";
+        return;
+      }
+      this.erroCarga = "";
+      const cartoes = dados.secoes.flatMap((secao) => secao.pedidos);
+      // Os estados nascem antes de a fila ser desenhada.
+      for (const cartao of cartoes) {
+        this.prepararEstado(cartao.id);
+      }
+      this.marcarNovidades(cartoes);
+      // Redesenhar sem mudança desfaria, por exemplo, um texto selecionado.
+      if (JSON.stringify(dados) !== JSON.stringify(this.fila)) {
+        this.fila = dados;
+      }
+    },
+
+    async buscarDetalhe(id, superada) {
+      const limite = AbortSignal.timeout(TEMPO_LIMITE_CONSULTA_MS);
+      const { status, dados } = await chamarApi("GET", "/api/pedidos/" + id, null, limite);
+      if (superada()) {
+        return;
+      }
+      if (status === 401) {
+        this.irParaLogin();
+        return;
+      }
+      aplicarSemMoverTela(this, () => this.aplicarDetalhe(id, status, dados));
+    },
+
+    aplicarDetalhe(id, status, dados) {
       if (status === 200 && dados) {
-        this.detalhes[id] = dados;
+        if (JSON.stringify(dados) !== JSON.stringify(this.detalhes[id])) {
+          this.detalhes[id] = dados;
+        }
+        this.sumidos[id] = false;
         this.errosDetalhe[id] = "";
         return;
       }
       if (status === 404) {
         delete this.detalhes[id];
-        this.errosDetalhe[id] = "Pedido não encontrado.";
+        this.sumidos[id] = true;
+        this.errosDetalhe[id] =
+          "Pedido não encontrado. Ele pode ter sido apagado ao restaurar a demonstração.";
         return;
       }
-      this.errosDetalhe[id] = "Não foi possível carregar os detalhes. Use o botão Atualizar.";
+      this.errosDetalhe[id] = this.detalhes[id]
+        ? "Não foi possível atualizar o pedido. Nova tentativa em instantes."
+        : "Não foi possível carregar os detalhes. Nova tentativa em instantes.";
+    },
+
+    // ------------------------------------------------------------------ novidades
+
+    marcarNovidades(cartoes) {
+      if (eventosConhecidos === null) {
+        eventosConhecidos = new Map();
+      } else {
+        for (const cartao of cartoes) {
+          const anterior = eventosConhecidos.get(cartao.id);
+          if (acoesProprias.has(cartao.id)) {
+            continue;
+          }
+          if (anterior === undefined) {
+            this.marcar(cartao, "novo");
+          } else if (cartao.ultimo_evento_id > anterior) {
+            this.marcar(cartao, "atualizado");
+          }
+        }
+      }
+      for (const cartao of cartoes) {
+        eventosConhecidos.set(cartao.id, cartao.ultimo_evento_id);
+      }
+      acoesProprias.clear();
+    },
+
+    marcar(cartao, tipo) {
+      numeroDaMarca += 1;
+      const numero = numeroDaMarca;
+      const atual = this.marcas[cartao.id];
+      this.marcas[cartao.id] = {
+        // Quem acabou de chegar continua "Chegou agora" mesmo que já tenha mudado.
+        tipo: atual && atual.tipo === "novo" ? "novo" : tipo,
+        titulo: cartao.titulo,
+        numero: numero,
+      };
+      setTimeout(() => {
+        // Uma marca mais nova tem o próprio prazo.
+        if (this.marcas[cartao.id] && this.marcas[cartao.id].numero === numero) {
+          aplicarSemMoverTela(this, () => delete this.marcas[cartao.id]);
+        }
+      }, DURACAO_MARCA_MS);
+    },
+
+    textoMarca(id) {
+      return this.marcas[id] ? ROTULOS_MARCA[this.marcas[id].tipo] : "";
+    },
+
+    get novidades() {
+      return Object.entries(this.marcas).map(([id, marca]) => ({
+        id: Number(id),
+        rotulo: ROTULOS_MARCA[marca.tipo],
+        titulo: marca.titulo,
+      }));
+    },
+
+    // ------------------------------------------------------------------ rascunhos
+
+    // Rascunho nunca é apagado pela atualização: o que não pode mais ser enviado é
+    // mostrado para a pessoa copiar ou descartar.
+    rascunhosParados(id) {
+      const estado = this.estados[id];
+      const detalhe = this.detalhes[id];
+      if (!estado || (!detalhe && this.sumidos[id] !== true)) {
+        return [];
+      }
+      return RASCUNHOS.filter(
+        (item) => estado[item.campo].trim() && !(detalhe && detalhe.acoes.includes(item.acao))
+      ).map((item) => ({ campo: item.campo, rotulo: item.rotulo, texto: estado[item.campo] }));
+    },
+
+    // Pedidos que não estão na tela e têm texto que a fila já não permite enviar.
+    get pedidosComRascunhoParado() {
+      if (!this.fila) {
+        return [];
+      }
+      const porId = new Map(this.cartoes.map((cartao) => [cartao.id, cartao.status]));
+      return Object.entries(this.estados)
+        .filter(([id, estado]) =>
+          RASCUNHOS.some(
+            (item) => estado[item.campo].trim() && !item.status.includes(porId.get(Number(id)))
+          )
+        )
+        .map(([id]) => Number(id))
+        .filter((id) => id !== this.pedidoId);
+    },
+
+    descartarRascunho(id, campo) {
+      this.estados[id][campo] = "";
     },
 
     // ------------------------------------------------------------------ ações
@@ -490,23 +733,28 @@ function paginaJuridico() {
       estado.erro = "";
       this.aviso = "";
       this.avisoErro = "";
+      sequencia += 1;
+      acoesEmAndamento += 1;
       const { status, dados } = await chamarApi("POST", "/api/pedidos/" + id + "/" + caminho, corpo);
+      sequencia += 1;
+      acoesEmAndamento -= 1;
       if (status === 401) {
-        location.replace("/login");
+        this.irParaLogin();
         return;
       }
       if (status === 200) {
+        acoesProprias.add(id);
         if (campoRascunho) {
           estado[campoRascunho] = "";
           this.formularios[id] = "";
         }
         this.aviso = "Pedido #" + id + ": " + confirmacao;
-        await this.carregar();
+        await this.consultar();
       } else {
         const mensagem = mensagemDeErroDaAcao(status, dados);
         estado.erro = mensagem;
         if (status === 409 || status === 404) {
-          await this.carregar();
+          await this.consultar();
         }
         // Quem já saiu da tela do pedido não veria o erro junto das ações.
         if (this.pedidoId !== id) {

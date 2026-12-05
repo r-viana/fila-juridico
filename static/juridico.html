@@ -36,6 +36,25 @@
     </nav>
 
     <main class="conteudo">
+      <div class="aviso novidades" role="status" x-show="novidades.length > 0">
+        <template x-for="item in novidades" :key="item.id">
+          <div>
+            <strong x-text="item.rotulo + ':'"></strong>
+            <span x-text="'#' + item.id + ' ' + item.titulo"></span>
+            <button type="button" class="link" x-show="item.id !== pedidoId"
+                    :aria-label="'Abrir o pedido ' + item.id" @click="abrirPedido(item.id)">Abrir</button>
+          </div>
+        </template>
+      </div>
+      <div class="aviso novidades" role="status" x-show="pedidosComRascunhoParado.length > 0">
+        <template x-for="id in pedidosComRascunhoParado" :key="id">
+          <div>
+            <span x-text="'O pedido #' + id + ' mudou de situação e há um texto seu não enviado.'"></span>
+            <button type="button" class="link" :aria-label="'Abrir o pedido ' + id"
+                    @click="abrirPedido(id)">Abrir</button>
+          </div>
+        </template>
+      </div>
       <p class="aviso" role="status" x-show="aviso" x-text="aviso"></p>
       <p class="erro" role="alert" x-show="avisoErro" x-text="avisoErro"></p>
       <p class="erro" role="alert" x-show="erroCarga" x-text="erroCarga"></p>
@@ -45,7 +64,6 @@
       <section x-show="pedidoId === null">
         <div class="titulo-pagina">
           <h1 x-text="nomeDaLista"></h1>
-          <button type="button" @click="atualizar()" :disabled="atualizando">Atualizar</button>
         </div>
 
         <template x-if="fila">
@@ -124,6 +142,7 @@
                       <strong class="agora" x-show="posicoes[cartao.id] === 1">Atacar agora.</strong>
                     </div>
                     <div>
+                      <span class="marca novo" x-show="marcas[cartao.id]" x-text="textoMarca(cartao.id)"></span>
                       <span class="marca atraso" x-show="cartao.prazo_curto">Prazo curto solicitado</span>
                       <span class="marca perto" x-show="cartao.vence_na_semana">Vence nesta semana</span>
                       <span class="marca" x-show="cartao.ajuste" x-text="textoAjuste(cartao.ajuste)"></span>
@@ -160,11 +179,23 @@
               <a href="#recebidos" x-show="listaAtual === 'recebidos'">Voltar para Recebidos</a>
               <a href="#atendimento" x-show="listaAtual === 'atendimento'">Voltar para Em atendimento</a>
             </div>
-            <button type="button" @click="atualizar()" :disabled="atualizando">Atualizar</button>
           </div>
 
           <p class="erro" role="alert" x-show="errosDetalhe[id]" x-text="errosDetalhe[id]"></p>
           <p x-show="!detalhes[id] && !errosDetalhe[id]">Carregando o pedido...</p>
+
+          <!-- Fora do bloco do detalhe: continua visível se o pedido deixar de existir. -->
+          <div class="aviso rascunhos-parados" role="alert" x-show="rascunhosParados(id).length > 0">
+            <p>O pedido mudou e o texto abaixo não pode ser enviado agora. Copie o que precisar ou descarte.</p>
+            <template x-for="item in rascunhosParados(id)" :key="item.campo">
+              <div>
+                <strong x-text="item.rotulo"></strong>
+                <div class="texto-livre" x-text="item.texto"></div>
+                <button type="button" class="link" :aria-label="'Descartar: ' + item.rotulo"
+                        @click="descartarRascunho(id, item.campo)">Descartar este texto</button>
+              </div>
+            </template>
+          </div>
 
           <template x-if="detalhes[id]">
             <div>

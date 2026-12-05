@@ -57,7 +57,7 @@ function descreverEvento(evento) {
   return rotulo;
 }
 
-async function chamarApi(metodo, caminho, corpo) {
+async function chamarApi(metodo, caminho, corpo, sinal) {
   // X-Requisicao-App em todas as chamadas: segunda camada contra CSRF nas rotas multipart.
   const opcoes = {
     method: metodo,
@@ -65,6 +65,9 @@ async function chamarApi(metodo, caminho, corpo) {
     credentials: "same-origin",
     headers: { "X-Requisicao-App": "1" },
   };
+  if (sinal) {
+    opcoes.signal = sinal;
+  }
   if (corpo instanceof FormData) {
     // Sem Content-Type: o navegador monta o multipart com o boundary.
     opcoes.body = corpo;

@@ -458,6 +458,25 @@ button.botao-perigo:disabled {
   color: var(--atraso);
 }
 
+/* Pedido que chegou ou mudou há pouco. */
+.marca.novo {
+  border-color: var(--perto);
+  background: #fff3bf;
+}
+
+.novidades > div + div,
+.rascunhos-parados > div {
+  margin-top: 0.35rem;
+}
+
+.rascunhos-parados > p {
+  margin: 0;
+}
+
+.conteudo .rascunhos-parados {
+  margin-block: 0.75rem;
+}
+
 .regra {
   margin-top: 1.5rem;
 }
