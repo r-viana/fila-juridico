@@ -247,6 +247,90 @@ def test_prazo_curto_de_ponta_a_ponta(
     assert com_justificativa.json()["data_limite"] == "2026-12-05"
 
 
+@pytest.mark.parametrize(
+    ("tipo", "campo", "valor"),
+    [
+        ("contrato_fornecedor", "titulo", "Contrato de\x00 limpeza"),
+        ("contrato_fornecedor", "dados.razao_social", "Limpeza\x00 Brilho"),
+        ("contrato_fornecedor", "dados.objeto", "Serviço de limpeza\x00 diária."),
+        ("contrato_fornecedor", "dados.cnpj", "12.345.678/0001-95\x00"),
+        ("contrato_fornecedor", "dados.contrato_anterior", "nao\x00"),
+        ("parecer", "justificativa_prazo_curto", "Reunião com o banco\x00 amanhã."),
+        # Fora do prazo curto a justificativa é descartada, mas o NUL é recusado igual.
+        ("contrato_fornecedor", "justificativa_prazo_curto", "sobra\x00"),
+    ],
+    ids=[
+        "titulo",
+        "texto",
+        "texto_longo",
+        "cnpj",
+        "selecao",
+        "justificativa",
+        "justificativa-descartada",
+    ],
+)
+def test_caractere_nulo_da_422_sem_gravar_nem_enviar(
+    cliente_com_banco,
+    criar_usuario,
+    relogio_fixo,
+    armazenamento_falso,
+    sessao_banco,
+    tipo,
+    campo,
+    valor,
+):
+    entrar_como(cliente_com_banco, criar_usuario, "solicitante")
+    corpo = montar_pedido_valido(tipo=tipo)
+    if campo.startswith("dados."):
+        corpo["dados"][campo.removeprefix("dados.")] = valor
+    else:
+        corpo[campo] = valor
+    if tipo == "parecer":
+        corpo["data_limite"] = HOJE_FIXO.isoformat()
+    arquivo = ("minuta.pdf", PDF_MINIMO, "application/pdf") if tipo != "parecer" else None
+
+    resposta = enviar_pedido(cliente_com_banco, corpo, arquivo=arquivo)
+
+    assert resposta.status_code == 422
+    assert resposta.json()["detail"] == {
+        "mensagem": "Confira os campos destacados.",
+        "erros": {campo: "O texto tem caracteres inválidos."},
+    }
+    assert armazenamento_falso.enviados == []
+    assert contar(sessao_banco, Pedido) == 0
+
+
+def test_caractere_nulo_no_nome_do_arquivo_da_422_sem_upload(
+    cliente_com_banco, criar_usuario, relogio_fixo, armazenamento_falso, sessao_banco
+):
+    entrar_como(cliente_com_banco, criar_usuario, "solicitante")
+    # Corpo montado à mão: o httpx trocaria o NUL do nome por "%00".
+    corpo = b"".join(
+        [
+            b'--limite\r\nContent-Disposition: form-data; name="pedido"\r\n\r\n',
+            json.dumps(montar_pedido_valido()).encode(),
+            b'\r\n--limite\r\nContent-Disposition: form-data; name="arquivo"; ',
+            b'filename="minu\x00ta.pdf"\r\nContent-Type: application/pdf\r\n\r\n',
+            PDF_MINIMO,
+            b"\r\n--limite--\r\n",
+        ]
+    )
+
+    resposta = cliente_com_banco.post(
+        "/api/pedidos",
+        content=corpo,
+        headers={
+            "Content-Type": "multipart/form-data; boundary=limite",
+            "X-Requisicao-App": "1",
+        },
+    )
+
+    assert resposta.status_code == 422
+    assert resposta.json()["detail"]["erros"] == {"dados.minuta": "Nome de arquivo inválido."}
+    assert armazenamento_falso.enviados == []
+    assert contar(sessao_banco, Pedido) == 0
+
+
 @pytest.mark.parametrize("perfil", ["juridico", "administrador"])
 def test_so_solicitante_abre_pedido(
     cliente_com_banco, criar_usuario, relogio_fixo, armazenamento_falso, perfil

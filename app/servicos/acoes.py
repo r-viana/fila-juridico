@@ -16,7 +16,11 @@ from app.servicos.armazenamento import Armazenamento
 from app.servicos.fluxo import acoes_permitidas
 from app.servicos.gravacao_anexo import gravar_com_anexo
 from app.servicos.pedidos import buscar_pedido, buscar_pedido_permitido
-from app.servicos.validacao_pedido import ArquivoRecebido
+from app.servicos.validacao_pedido import (
+    MENSAGEM_CARACTERES_INVALIDOS,
+    ArquivoRecebido,
+    contem_caractere_nulo,
+)
 
 TAMANHO_MINIMO_MENSAGEM = 10
 TAMANHO_MAXIMO_MENSAGEM = 4000
@@ -51,9 +55,8 @@ class EntradaInvalida(Exception):
 def normalizar_texto(texto: str, minimo: int, maximo: int) -> tuple[str, str | None]:
     """Devolve (texto normalizado, mensagem de erro). O tamanho é medido já normalizado."""
     normalizado = texto.replace("\r\n", "\n").strip()
-    # O PostgreSQL não aceita o caractere nulo em texto.
-    if "\x00" in normalizado:
-        return normalizado, "O texto tem caracteres inválidos."
+    if contem_caractere_nulo(normalizado):
+        return normalizado, MENSAGEM_CARACTERES_INVALIDOS
     if len(normalizado) < minimo:
         return normalizado, f"Use pelo menos {minimo} caracteres."
     if len(normalizado) > maximo:

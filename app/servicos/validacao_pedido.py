@@ -3,7 +3,12 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from app.esquemas.pedidos import DadosNovoPedido
-from app.servicos.validacao_arquivo import AnexoValidado, ArquivoInvalido, validar_arquivo
+from app.servicos.validacao_arquivo import (
+    MENSAGEM_NOME_INVALIDO,
+    AnexoValidado,
+    ArquivoInvalido,
+    validar_arquivo,
+)
 from app.tipos_demanda import CampoDemanda, obter_tipo
 
 # Funções puras: sem banco, sem relógio e sem rede. "hoje" chega como parâmetro.
@@ -26,6 +31,8 @@ LIMITES_TEXTO: dict[str, tuple[int, int]] = {
 # CNPJ alfanumérico: 12 caracteres alfanuméricos e 2 dígitos, sem dígito verificador.
 _PADRAO_CNPJ = re.compile(r"^[A-Z0-9]{12}[0-9]{2}$")
 _CARACTERES_PONTUACAO_CNPJ = re.compile(r"[./\-\s]")
+
+MENSAGEM_CARACTERES_INVALIDOS = "O texto tem caracteres inválidos."
 
 
 class PedidoInvalido(Exception):
@@ -51,6 +58,11 @@ class PedidoValidado:
     justificativa_prazo_curto: str | None
     data_limite: date
     anexo: AnexoValidado | None
+
+
+def contem_caractere_nulo(texto: str) -> bool:
+    # O PostgreSQL não aceita o caractere nulo em texto (o SQLite dos testes aceita).
+    return "\x00" in texto
 
 
 def normalizar_cnpj(texto: str) -> str | None:
@@ -91,7 +103,9 @@ def validar_novo_pedido(
     erros: dict[str, str] = {}
 
     titulo = entrada.titulo.strip()
-    if not TAMANHO_MINIMO_TITULO <= len(titulo) <= TAMANHO_MAXIMO_TITULO:
+    if contem_caractere_nulo(titulo):
+        erros["titulo"] = MENSAGEM_CARACTERES_INVALIDOS
+    elif not TAMANHO_MINIMO_TITULO <= len(titulo) <= TAMANHO_MAXIMO_TITULO:
         erros["titulo"] = "Escreva um resumo de 5 a 120 caracteres."
 
     # O campo "arquivo" não vai em dados: chega na parte "arquivo" do multipart.
@@ -108,6 +122,9 @@ def validar_novo_pedido(
             if campo.obrigatorio:
                 erros[f"dados.{campo.codigo}"] = "Preencha este campo."
             continue
+        if contem_caractere_nulo(valor):
+            erros[f"dados.{campo.codigo}"] = MENSAGEM_CARACTERES_INVALIDOS
+            continue
         valor_normalizado, mensagem = _validar_valor_campo(campo, valor)
         if mensagem is not None:
             erros[f"dados.{campo.codigo}"] = mensagem
@@ -122,6 +139,9 @@ def validar_novo_pedido(
     elif arquivo is None:
         if campo_arquivo.obrigatorio:
             erros[f"dados.{campo_arquivo.codigo}"] = "Anexe o arquivo."
+    elif contem_caractere_nulo(arquivo.nome_enviado):
+        # Conferido no nome enviado: a higienização apagaria o caractere em silêncio.
+        erros[f"dados.{campo_arquivo.codigo}"] = MENSAGEM_NOME_INVALIDO
     else:
         try:
             anexo = validar_arquivo(arquivo.nome_enviado, arquivo.conteudo)
@@ -166,6 +186,10 @@ def validar_novo_pedido(
                 erros["justificativa_prazo_curto"] = (
                     f"Use no máximo {TAMANHO_MAXIMO_JUSTIFICATIVA} caracteres."
                 )
+
+    # Fora do bloco acima: vale mesmo quando a justificativa seria descartada.
+    if contem_caractere_nulo(entrada.justificativa_prazo_curto or ""):
+        erros["justificativa_prazo_curto"] = MENSAGEM_CARACTERES_INVALIDOS
 
     if erros:
         raise PedidoInvalido(erros)
