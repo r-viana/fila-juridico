@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.esquemas.pedidos import (
@@ -193,6 +193,13 @@ def montar_ajuste(pedido: Pedido) -> AjustePublico | None:
     return None
 
 
+def _tem_novidade(pedido: Pedido, quem_ve: Usuario) -> bool:
+    if pedido.solicitante_id != quem_ve.id:
+        return False
+    visto = pedido.ultimo_evento_visto_id or 0
+    return any(evento.autor_id != quem_ve.id and evento.id > visto for evento in pedido.eventos)
+
+
 def detalhar_pedido(pedido: Pedido, quem_ve: Usuario) -> PedidoDetalhe:
     tipo = obter_tipo(pedido.tipo)
     return PedidoDetalhe(
@@ -237,7 +244,36 @@ def detalhar_pedido(pedido: Pedido, quem_ve: Usuario) -> PedidoDetalhe:
             )
             for anexo in pedido.anexos
         ],
+        ultimo_evento_id=max((evento.id for evento in pedido.eventos), default=0),
+        novidade=_tem_novidade(pedido, quem_ve),
     )
+
+
+def marcar_visto(
+    sessao: Session, solicitante_id: int, pedido_id: int, ultimo_evento_id: int
+) -> None:
+    """Grava max(atual, min(enviado, último do pedido)) em um único UPDATE.
+
+    Assim a marca nunca anda para trás (aba atrasada) nem passa do que existe, e não há
+    leitura separada da escrita. CASE no lugar de greatest/least, que o SQLite não tem.
+    """
+    ultimo = (
+        select(func.coalesce(func.max(Evento.id), 0))
+        .where(Evento.pedido_id == Pedido.id)
+        .correlate(Pedido)
+        .scalar_subquery()
+    )
+    limite = case((ultimo < ultimo_evento_id, ultimo), else_=ultimo_evento_id)
+    atual = func.coalesce(Pedido.ultimo_evento_visto_id, 0)
+    comando = (
+        update(Pedido)
+        .where(Pedido.id == pedido_id, Pedido.solicitante_id == solicitante_id)
+        .values(ultimo_evento_visto_id=case((atual > limite, atual), else_=limite))
+    )
+    resultado = sessao.execute(comando, execution_options={"synchronize_session": False})
+    if resultado.rowcount == 0:
+        raise PedidoNaoEncontrado()
+    sessao.commit()
 
 
 def montar_tipos_publicos(hoje: date) -> RespostaTiposDemanda:

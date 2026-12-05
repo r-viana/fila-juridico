@@ -172,7 +172,7 @@ def descrever_regra() -> list[str]:
         f"Pontos por tempo parado: {PONTOS_POR_DIA_PARADO} por dia, no máximo "
         f"{MAXIMO_PONTOS_PARADO}.",
         "Tempo parado conta os dias desde o último andamento. Assumir, mudar o status e "
-        "responder são andamento e zeram a contagem; ajustar a prioridade não.",
+        "responder são andamento e zeram a contagem; ajustar a prioridade e comentar não.",
         "Área e pessoa que pediu não somam pontos.",
         "Empate: data-limite mais próxima e, depois, pedido mais antigo.",
         "Pedidos aguardando o solicitante ficam em seção própria, por data-limite; "

@@ -373,7 +373,7 @@
                 </div>
 
                 <div>
-                  <h2>Histórico</h2>
+                  <h2>Histórico e comentários</h2>
                   <ol class="historico">
                     <template x-for="(evento, indice) in (detalhes[id] ? detalhes[id].eventos : [])" :key="indice">
                       <li>
@@ -384,6 +384,17 @@
                       </li>
                     </template>
                   </ol>
+                  <p class="erro" role="alert" x-show="estados[id].erroComentario"
+                     x-text="estados[id].erroComentario"></p>
+                  <div class="formulario-acao" x-show="pode(id, 'comentar')">
+                    <label>
+                      Comentário
+                      <textarea x-model="estados[id].comentario" maxlength="4000"></textarea>
+                    </label>
+                    <span class="ajuda">O solicitante verá este texto.</span>
+                    <button type="button" :disabled="estados[id].enviando"
+                            @click="comentar(id)">Comentar</button>
+                  </div>
                 </div>
               </div>
             </div>

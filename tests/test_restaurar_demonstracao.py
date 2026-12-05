@@ -154,6 +154,8 @@ def test_estado_sujo_volta_ao_inicial(fabrica_teste, estado_sujo, armazenamento_
 
     with fabrica_teste() as sessao:
         assert all(usuario.protegido for usuario in sessao.scalars(select(Usuario)))
+        for pedido in sessao.scalars(select(Pedido)):
+            assert pedido.ultimo_evento_visto_id == max(evento.id for evento in pedido.eventos)
         anexo = sessao.scalars(select(Anexo)).one()
         assert anexo.pedido.titulo == TITULO_COM_ANEXO
         assert anexo.caminho == armazenamento_falso.enviados[-1]

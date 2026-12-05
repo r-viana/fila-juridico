@@ -21,11 +21,16 @@ from app.servicos.validacao_pedido import (
     MENSAGEM_CARACTERES_INVALIDOS,
     ArquivoRecebido,
     contem_caractere_nulo,
+    contem_substituto_isolado,
 )
 
 TAMANHO_MINIMO_MENSAGEM = 10
 TAMANHO_MAXIMO_MENSAGEM = 4000
 TAMANHO_MAXIMO_MOTIVO_AJUSTE = 1000
+TAMANHO_MINIMO_COMENTARIO = 1
+# Vale por pedido, somando os dois lados: o histórico é carregado inteiro em cada consulta
+# periódica, e as senhas da demonstração são públicas.
+MAXIMO_COMENTARIOS_POR_PEDIDO = 100
 
 # status pedido na rota de status -> (ação, tipo do evento, mínimo de caracteres)
 MUDANCAS_DE_STATUS: dict[str, tuple[str, str, int]] = {
@@ -47,6 +52,10 @@ class PermissaoNegada(Exception):
     pass
 
 
+class LimiteDeComentarios(Exception):
+    pass
+
+
 class EntradaInvalida(Exception):
     def __init__(self, erros: dict[str, str]) -> None:
         super().__init__("Entrada inválida")
@@ -56,9 +65,11 @@ class EntradaInvalida(Exception):
 def normalizar_texto(texto: str, minimo: int, maximo: int) -> tuple[str, str | None]:
     """Devolve (texto normalizado, mensagem de erro). O tamanho é medido já normalizado."""
     normalizado = texto.replace("\r\n", "\n").strip()
-    if contem_caractere_nulo(normalizado):
+    if contem_caractere_nulo(normalizado) or contem_substituto_isolado(normalizado):
         return normalizado, MENSAGEM_CARACTERES_INVALIDOS
     if len(normalizado) < minimo:
+        if minimo == 1:
+            return normalizado, "Escreva uma mensagem."
         return normalizado, f"Use pelo menos {minimo} caracteres."
     if len(normalizado) > maximo:
         return normalizado, f"Use no máximo {maximo} caracteres."
@@ -150,6 +161,21 @@ def cancelar_pedido(sessao: Session, usuario: Usuario, pedido_id: int, texto: st
     _registrar_evento(
         pedido, usuario.id, "status_alterado", agora, status_novo="cancelada", mensagem=mensagem
     )
+    sessao.commit()
+    return pedido
+
+
+def comentar(sessao: Session, usuario: Usuario, pedido_id: int, texto: str) -> Pedido:
+    # A trava do pedido serializa a contagem do limite e mantém os ids de evento do pedido
+    # na ordem de gravação, da qual depende a marca de "visto".
+    pedido = buscar_pedido_permitido(sessao, pedido_id, usuario, com_trava=True)
+    _exigir_acao(pedido, usuario.perfil, usuario.id, "comentar")
+    mensagem = _exigir_texto(texto, TAMANHO_MINIMO_COMENTARIO, TAMANHO_MAXIMO_MENSAGEM)
+    comentarios = sum(1 for evento in pedido.eventos if evento.tipo == "comentario")
+    if comentarios >= MAXIMO_COMENTARIOS_POR_PEDIDO:
+        raise LimiteDeComentarios()
+
+    _registrar_evento(pedido, usuario.id, "comentario", datas.agora_utc(), mensagem=mensagem)
     sessao.commit()
     return pedido
 

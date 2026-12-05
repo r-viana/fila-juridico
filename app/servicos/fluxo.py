@@ -21,9 +21,9 @@ def acoes_permitidas(status: str, perfil: str, eh_responsavel: bool) -> tuple[st
             acoes.extend(("pedir_complemento", "concluir"))
         elif status == "aguardando_solicitante":
             acoes.append("retomar_analise")
-        acoes.extend(("cancelar", "ajustar_prioridade"))
+        acoes.extend(("cancelar", "ajustar_prioridade", "comentar"))
     elif perfil == "solicitante":
         if status == "aguardando_solicitante":
             acoes.append("responder")
-        acoes.append("cancelar")
+        acoes.extend(("cancelar", "comentar"))
     return tuple(acoes)

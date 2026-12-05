@@ -375,7 +375,7 @@ def acrescentar_pedidos_exemplo(
     """
     contas = _buscar_contas(sessao)
     agora = datas.agora_utc()
-    criados = 0
+    criados: list[Pedido] = []
     pulados = 0
     for exemplo in EXEMPLOS:
         existente = sessao.scalar(
@@ -394,8 +394,13 @@ def acrescentar_pedidos_exemplo(
         if anexo is not None and exemplo.titulo == TITULO_COM_ANEXO:
             _anexar(pedido, anexo)
         sessao.add(pedido)
-        criados += 1
-    return criados, pulados
+        criados.append(pedido)
+    # Mesma regra da migração: o exemplo nasce já visto, sem aviso de novidade. O flush
+    # (não é commit) é o que dá os ids aos eventos.
+    sessao.flush()
+    for pedido in criados:
+        pedido.ultimo_evento_visto_id = max(evento.id for evento in pedido.eventos)
+    return len(criados), pulados
 
 
 def criar_pedidos_exemplo(sessao: Session) -> tuple[int, int]:

@@ -108,6 +108,9 @@ class Pedido(Base):
     # Só o estado atual do ajuste manual; motivo, autor e data vêm do último evento
     # prioridade_ajustada.
     ajuste_prioridade: Mapped[str | None] = mapped_column(String(10))
+    # Maior id de evento que o solicitante já viu; nulo = nenhum. Sem chave estrangeira: é
+    # só uma marca de leitura, e uma FK criaria um ciclo entre pedidos e eventos.
+    ultimo_evento_visto_id: Mapped[int | None] = mapped_column(Integer)
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

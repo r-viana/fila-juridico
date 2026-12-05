@@ -122,3 +122,7 @@ class PedidoDetalhe(BaseModel):
     checklist: list[str]
     eventos: list[EventoPublico]
     anexos: list[AnexoPublico]
+    # Maior id de evento do pedido: é o que a tela devolve ao marcar como visto.
+    ultimo_evento_id: int
+    # Só para o solicitante dono: há evento de outra pessoa que ele ainda não viu.
+    novidade: bool

@@ -11,10 +11,15 @@ from app.servicos.pedidos import montar_ajuste
 from app.tipos_demanda import obter_rotulo_faixa_valor, obter_tipo
 
 
+EVENTOS_SEM_ANDAMENTO = ("prioridade_ajustada", "comentario")
+
+
 def _ultima_movimentacao(pedido: Pedido) -> date:
-    # Ajustar a prioridade não é andamento.
+    # Ajustar a prioridade e comentar não são andamento.
     momentos = [
-        evento.criado_em for evento in pedido.eventos if evento.tipo != "prioridade_ajustada"
+        evento.criado_em
+        for evento in pedido.eventos
+        if evento.tipo not in EVENTOS_SEM_ANDAMENTO
     ]
     return datas.data_local(max(momentos, default=pedido.criado_em))
 

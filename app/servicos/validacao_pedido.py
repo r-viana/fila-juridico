@@ -60,6 +60,11 @@ class PedidoValidado:
     anexo: AnexoValidado | None
 
 
+def contem_substituto_isolado(texto: str) -> bool:
+    # O JSON aceita "\ud800" sozinho, mas esse texto não pode ser gravado nem devolvido em UTF-8.
+    return any("\ud800" <= caractere <= "\udfff" for caractere in texto)
+
+
 def contem_caractere_nulo(texto: str) -> bool:
     # O PostgreSQL não aceita o caractere nulo em texto (o SQLite dos testes aceita).
     return "\x00" in texto

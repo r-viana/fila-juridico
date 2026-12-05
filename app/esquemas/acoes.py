@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from app.dominio_pedidos import AjusteNovo
 
@@ -32,3 +32,16 @@ class DadosCancelamento(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     mensagem: str = ""
+
+
+class DadosComentario(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mensagem: str = ""
+
+
+class DadosVisto(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # O maior id de evento que a tela mostrou. O teto é o do INTEGER do PostgreSQL.
+    ultimo_evento_id: StrictInt = Field(ge=1, le=2147483647)

@@ -14,7 +14,11 @@
     <nav class="menu" aria-label="Páginas">
       <strong>Demandas ao Jurídico</strong>
 
-      <a href="#meus-pedidos" aria-current="page">Meus pedidos</a>
+      <a href="#meus-pedidos" aria-current="page">
+        Meus pedidos
+        <span class="contagem" x-text="pendencias || ''"></span>
+        <small class="suave" x-show="pendencias > 0">com ação necessária ou novidade</small>
+      </a>
       <a href="/solicitante/novo">Novo pedido</a>
 
       <p class="quem suave">
@@ -25,6 +29,15 @@
     </nav>
 
     <main class="conteudo">
+      <div class="aviso novidades" role="status" x-show="pedidosComRascunhoParado.length > 0">
+        <template x-for="id in pedidosComRascunhoParado" :key="id">
+          <div>
+            <span x-text="'O pedido #' + id + ' mudou de situação e há um texto ou arquivo seu não enviado.'"></span>
+            <button type="button" class="link" :aria-label="'Abrir o pedido ' + id"
+                    @click="abrirPedido(id)">Abrir</button>
+          </div>
+        </template>
+      </div>
       <p class="aviso" role="status" x-show="aviso" x-text="aviso"></p>
       <p class="erro" role="alert" x-show="avisoErro" x-text="avisoErro"></p>
       <p class="erro" role="alert" x-show="erroCarga" x-text="erroCarga"></p>
@@ -63,8 +76,9 @@
                             x-text="'#' + pedido.id + ' ' + pedido.titulo"></button>
                     <div class="suave"
                          x-text="pedido.tipo_rotulo + '. ' + (ROTULOS_STATUS[pedido.status] || pedido.status) + '.'"></div>
-                    <div x-show="pedido.prazo_curto">
-                      <span class="marca atraso">Prazo curto solicitado</span>
+                    <div x-show="pedido.novidade || pedido.prazo_curto">
+                      <span class="marca novo" x-show="pedido.novidade">Novidade</span>
+                      <span class="marca atraso" x-show="pedido.prazo_curto">Prazo curto solicitado</span>
                     </div>
                     <div class="texto-livre" x-show="textoPedidoDoJuridico(pedido)"
                          x-text="textoPedidoDoJuridico(pedido)"></div>
@@ -81,7 +95,26 @@
 
       <section x-show="pedidoId !== null">
         <a href="#meus-pedidos">Voltar para Meus pedidos</a>
-        <p x-show="pedidoNaoEncontrado">Pedido não encontrado.</p>
+        <p x-show="pedidoNaoEncontrado">
+          Pedido não encontrado. Ele pode ter sido apagado ao restaurar a demonstração.
+        </p>
+        <p class="aviso" role="status" x-show="atualizados[pedidoId]">
+          Este pedido foi atualizado agora há pouco. Veja o histórico.
+        </p>
+
+        <!-- Fora do bloco do pedido: continua visível se ele deixar de existir. -->
+        <div class="aviso rascunhos-parados" role="alert" x-show="rascunhosParados(pedidoId).length > 0">
+          <p>O pedido mudou e o que está abaixo não pode ser enviado agora. Copie o que precisar ou descarte.</p>
+          <template x-for="item in rascunhosParados(pedidoId)" :key="item.campo">
+            <div>
+              <strong x-text="item.rotulo"></strong>
+              <div class="texto-livre" x-text="item.texto"></div>
+              <div x-show="item.arquivo" x-text="'Arquivo escolhido: ' + item.arquivo"></div>
+              <button type="button" class="link" :aria-label="'Descartar: ' + item.rotulo"
+                      @click="descartarRascunho(pedidoId, item.campo)">Descartar</button>
+            </div>
+          </template>
+        </div>
       </section>
 
       <!--
@@ -120,8 +153,11 @@
                 <input type="file" :accept="regrasAnexo.extensoes.join(',')"
                        @change="escolherArquivo(pedido.id, $event)">
               </label>
-              <span class="ajuda" x-show="estados[pedido.id].arquivoInfo"
-                    x-text="estados[pedido.id].arquivoInfo ? estados[pedido.id].arquivoInfo.nome + ' (' + formatarTamanho(estados[pedido.id].arquivoInfo.tamanho) + ')' : ''"></span>
+              <!-- O campo pode ter sido recriado vazio: este texto diz o que será enviado. -->
+              <span class="ajuda" x-show="estados[pedido.id].arquivoInfo">
+                <span x-text="estados[pedido.id].arquivoInfo ? 'Será enviado: ' + estados[pedido.id].arquivoInfo.nome + ' (' + formatarTamanho(estados[pedido.id].arquivoInfo.tamanho) + ')' : ''"></span>
+                <button type="button" class="link" @click="removerArquivo(pedido.id, $event)">Remover arquivo</button>
+              </span>
               <span class="ajuda">O prazo continua correndo.</span>
               <button type="button" class="principal" :disabled="estados[pedido.id].enviando"
                       @click="responder(pedido.id)">Enviar resposta</button>
@@ -205,7 +241,7 @@
             </div>
 
             <div>
-              <h2>Histórico</h2>
+              <h2>Histórico e comentários</h2>
               <ol class="historico">
                 <template x-for="(evento, indice) in pedido.eventos" :key="indice">
                   <li>
@@ -216,6 +252,22 @@
                   </li>
                 </template>
               </ol>
+              <p class="erro" role="alert" x-show="estados[pedido.id].erroComentario"
+                 x-text="estados[pedido.id].erroComentario"></p>
+              <template x-if="pedido.acoes.includes('comentar')">
+                <div class="formulario-acao">
+                  <label>
+                    Comentário
+                    <textarea x-model="estados[pedido.id].comentario" maxlength="4000"></textarea>
+                  </label>
+                  <span class="ajuda">O Jurídico verá este texto.</span>
+                  <span class="ajuda" x-show="pedido.status === 'aguardando_solicitante'">
+                    Comentar não responde ao pedido de informações. Para responder, use o campo "Sua resposta".
+                  </span>
+                  <button type="button" :disabled="estados[pedido.id].enviando"
+                          @click="comentar(pedido.id)">Comentar</button>
+                </div>
+              </template>
             </div>
           </div>
         </section>

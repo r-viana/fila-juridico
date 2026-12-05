@@ -15,13 +15,29 @@ function mensagemDeErroDoEnvio(status, dados) {
   return "Não foi possível enviar agora. Tente novamente.";
 }
 
+const STATUS_ABERTOS_PEDIDO = ["recebida", "em_analise", "aguardando_solicitante"];
+
+// Cada rascunho, a ação que o envia e as situações em que ela existe.
+const RASCUNHOS = [
+  { campo: "resposta", acao: "responder", rotulo: "Resposta ao Jurídico", status: ["aguardando_solicitante"] },
+  { campo: "motivoCancelamento", acao: "cancelar", rotulo: "Motivo do cancelamento", status: STATUS_ABERTOS_PEDIDO },
+  { campo: "comentario", acao: "comentar", rotulo: "Comentário", status: STATUS_ABERTOS_PEDIDO },
+];
+
+// O arquivo escolhido faz parte do rascunho da resposta.
+function temRascunho(estado, campo) {
+  return Boolean(estado[campo].trim()) || (campo === "resposta" && Boolean(estado.arquivoInfo));
+}
+
 function criarEstadoDoPedido() {
   return {
     resposta: "",
     arquivoInfo: null,
     motivoCancelamento: "",
     cancelando: false,
+    comentario: "",
     erro: "",
+    erroComentario: "",
     enviando: false,
   };
 }
@@ -30,11 +46,26 @@ function paginaMeusPedidos() {
   // Os File ficam fora do estado reativo, como em novo_pedido.js: o Alpine embrulha
   // objetos em Proxy, e FormData.append recusa um File embrulhado. Um por pedido.
   const arquivos = new Map();
+  // Controle da consulta periódica, no mesmo padrão da fila do Jurídico.
+  let temporizador = null;
+  let consultaEmVoo = null;
+  let repetirConsulta = false;
+  let encerrada = false;
+  // Muda no começo e no fim de cada ação: resposta pedida antes disso é descartada.
+  let sequencia = 0;
+  let acoesEmAndamento = 0;
+  // id do pedido -> maior evento já informado como visto (enviado ou confirmado).
+  const vistos = new Map();
+  let numeroDaMarca = 0;
 
   return {
     usuario: null,
     pedidos: [],
     carregando: true,
+    // Verdadeiro depois da primeira lista recebida.
+    carregado: false,
+    // id do pedido aberto que acabou de mudar -> número da marca (some em 60 s).
+    atualizados: {},
     erroCarga: "",
     aviso: "",
     avisoErro: "",
@@ -58,9 +89,19 @@ function paginaMeusPedidos() {
         history.replaceState(null, "", "/solicitante" + location.hash);
       }
       this.lerRota();
+      // A compensação da rolagem é feita aqui (aplicarSemMoverTela); a do navegador,
+      // que nem todos têm, somaria o mesmo deslocamento duas vezes.
+      document.documentElement.style.overflowAnchor = "none";
       window.addEventListener("hashchange", () => this.mudarDeRota());
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          clearTimeout(temporizador);
+        } else {
+          this.consultar();
+        }
+      });
       await this.carregarRegrasAnexo();
-      await this.carregar();
+      await this.consultar();
     },
 
     lerRota() {
@@ -73,6 +114,10 @@ function paginaMeusPedidos() {
       this.avisoErro = "";
       this.lerRota();
       window.scrollTo(0, 0);
+      if (this.pedidoId !== null) {
+        this.marcarVisto();
+        return this.consultar();
+      }
     },
 
     abrirPedido(id) {
@@ -81,12 +126,18 @@ function paginaMeusPedidos() {
 
     // A lista traz todos os pedidos do solicitante: fora dela, o pedido não é dele ou não existe.
     get pedidoNaoEncontrado() {
-      return (
-        !this.carregando &&
-        !this.erroCarga &&
-        this.pedidoId !== null &&
-        !this.pedidos.some((pedido) => pedido.id === this.pedidoId)
-      );
+      return this.carregado && this.pedidoId !== null && !this.pedidoPorId(this.pedidoId);
+    },
+
+    pedidoPorId(id) {
+      return this.pedidos.find((pedido) => pedido.id === id) || null;
+    },
+
+    // Pedidos que pedem atenção, cada um contado uma vez.
+    get pendencias() {
+      return this.pedidos.filter(
+        (pedido) => pedido.status === "aguardando_solicitante" || pedido.novidade
+      ).length;
     },
 
     // Se falhar, o campo de arquivo fica sem filtro; quem valida é o servidor.
@@ -97,39 +148,205 @@ function paginaMeusPedidos() {
       }
     },
 
-    async carregar() {
-      const { status, dados } = await chamarApi("GET", "/api/meus-pedidos");
-      this.carregando = false;
-      if (status === 401) {
-        location.replace("/login");
-        return;
+    // ------------------------------------------------------------------ consulta periódica
+
+    // Nunca há duas consultas ao mesmo tempo: um pedido de consulta durante outra faz
+    // com que ela se repita ao terminar.
+    consultar() {
+      if (encerrada) {
+        return Promise.resolve();
       }
-      if (status === 200 && Array.isArray(dados)) {
-        for (const pedido of dados) {
-          this.prepararEstado(pedido);
-        }
-        this.pedidos = dados;
-        this.erroCarga = "";
-        return;
+      if (consultaEmVoo) {
+        repetirConsulta = true;
+        return consultaEmVoo;
       }
-      this.erroCarga = "Não foi possível carregar os seus pedidos. Recarregue a página.";
+      clearTimeout(temporizador);
+      consultaEmVoo = this.rodarConsultas();
+      return consultaEmVoo;
     },
 
-    // Cria o estado do pedido e descarta o rascunho do que ele já não aceita.
-    prepararEstado(pedido) {
-      if (!this.estados[pedido.id]) {
-        this.estados[pedido.id] = criarEstadoDoPedido();
+    async rodarConsultas() {
+      try {
+        do {
+          repetirConsulta = false;
+          await this.executarConsulta();
+        } while (repetirConsulta && !encerrada);
+      } finally {
+        consultaEmVoo = null;
+        this.agendarConsulta();
       }
-      const estado = this.estados[pedido.id];
-      if (!pedido.acoes.includes("responder")) {
-        estado.resposta = "";
-        estado.arquivoInfo = null;
-        arquivos.delete(pedido.id);
+    },
+
+    // O próximo intervalo só começa depois que a consulta termina.
+    agendarConsulta() {
+      clearTimeout(temporizador);
+      if (!encerrada && !document.hidden) {
+        temporizador = setTimeout(() => this.consultar(), INTERVALO_CONSULTA_MS);
       }
-      if (!pedido.acoes.includes("cancelar")) {
-        estado.motivoCancelamento = "";
-        estado.cancelando = false;
+    },
+
+    async executarConsulta() {
+      // Com ação em andamento a resposta seria descartada; a ação consulta ao terminar.
+      if (acoesEmAndamento > 0) {
+        return;
       }
+      const inicio = sequencia;
+      const limite = AbortSignal.timeout(TEMPO_LIMITE_CONSULTA_MS);
+      const { status, dados } = await chamarApi("GET", "/api/meus-pedidos", null, limite);
+      if (inicio !== sequencia || acoesEmAndamento > 0) {
+        return;
+      }
+      if (status === 401) {
+        this.irParaLogin();
+        return;
+      }
+      aplicarSemMoverTela(this, () => this.aplicarLista(status, dados));
+    },
+
+    irParaLogin() {
+      encerrada = true;
+      clearTimeout(temporizador);
+      location.replace("/login");
+    },
+
+    // Nenhum rascunho é apagado aqui: o que deixa de poder ser enviado aparece à parte.
+    aplicarLista(status, dados) {
+      this.carregando = false;
+      if (status !== 200 || !Array.isArray(dados)) {
+        this.erroCarga = this.carregado
+          ? "Não foi possível atualizar os seus pedidos. Esta é a última lista carregada; nova tentativa em instantes."
+          : "Não foi possível carregar os seus pedidos. Nova tentativa em instantes.";
+        return;
+      }
+      this.erroCarga = "";
+      let mudouAberto = false;
+      for (const pedido of dados) {
+        // Os estados nascem antes de a lista ser desenhada.
+        this.prepararEstado(pedido.id);
+        // Uma resposta anterior à gravação da marca não traz a novidade de volta.
+        if (vistos.get(pedido.id) >= pedido.ultimo_evento_id) {
+          pedido.novidade = false;
+        }
+        // O evento da própria ação não é novidade, então não gera este aviso.
+        const anterior = this.pedidoPorId(pedido.id);
+        if (
+          pedido.id === this.pedidoId && pedido.novidade && anterior &&
+          pedido.ultimo_evento_id > anterior.ultimo_evento_id
+        ) {
+          mudouAberto = true;
+        }
+      }
+      // Redesenhar sem mudança desfaria, por exemplo, um texto selecionado.
+      if (JSON.stringify(dados) !== JSON.stringify(this.pedidos)) {
+        this.pedidos = dados;
+      }
+      this.carregado = true;
+      if (mudouAberto) {
+        this.destacarAtualizacao(this.pedidoId);
+      }
+      this.marcarVisto();
+    },
+
+    destacarAtualizacao(id) {
+      numeroDaMarca += 1;
+      const numero = numeroDaMarca;
+      this.atualizados[id] = numero;
+      setTimeout(() => {
+        // Uma marca mais nova tem o próprio prazo.
+        if (this.atualizados[id] === numero) {
+          aplicarSemMoverTela(this, () => delete this.atualizados[id]);
+        }
+      }, DURACAO_MARCA_MS);
+    },
+
+    // Só com novidade e com o pedido à vista. Se falhar, a próxima consulta tenta de novo.
+    async marcarVisto() {
+      const pedido = this.pedidoPorId(this.pedidoId);
+      if (document.hidden || !pedido || !pedido.novidade) {
+        return;
+      }
+      const id = pedido.id;
+      const ultimo = pedido.ultimo_evento_id;
+      if (vistos.get(id) >= ultimo) {
+        return;
+      }
+      vistos.set(id, ultimo);
+      const limite = AbortSignal.timeout(TEMPO_LIMITE_CONSULTA_MS);
+      const corpo = { ultimo_evento_id: ultimo };
+      const { status } = await chamarApi("POST", "/api/pedidos/" + id + "/visto", corpo, limite);
+      if (status === 401) {
+        this.irParaLogin();
+        return;
+      }
+      if (status !== 204) {
+        if (vistos.get(id) === ultimo) {
+          vistos.delete(id);
+        }
+        return;
+      }
+      const atual = this.pedidoPorId(id);
+      if (atual && atual.ultimo_evento_id <= ultimo) {
+        atual.novidade = false;
+      }
+    },
+
+    // ------------------------------------------------------------------ rascunhos
+
+    prepararEstado(id) {
+      if (!this.estados[id]) {
+        this.estados[id] = criarEstadoDoPedido();
+      }
+    },
+
+    rascunhosParados(id) {
+      const estado = this.estados[id];
+      if (!estado || !this.carregado) {
+        return [];
+      }
+      const pedido = this.pedidoPorId(id);
+      return RASCUNHOS.filter(
+        (item) => temRascunho(estado, item.campo) && !(pedido && pedido.acoes.includes(item.acao))
+      ).map((item) => ({
+        campo: item.campo,
+        rotulo: item.rotulo,
+        texto: estado[item.campo],
+        arquivo: item.campo === "resposta" && estado.arquivoInfo ? estado.arquivoInfo.nome : "",
+      }));
+    },
+
+    // Pedidos fora da tela com algo que a situação deles já não permite enviar.
+    get pedidosComRascunhoParado() {
+      if (!this.carregado) {
+        return [];
+      }
+      return Object.entries(this.estados)
+        .filter(([id, estado]) => {
+          const pedido = this.pedidoPorId(Number(id));
+          return RASCUNHOS.some(
+            (item) =>
+              temRascunho(estado, item.campo) && !(pedido && item.status.includes(pedido.status))
+          );
+        })
+        .map(([id]) => Number(id))
+        .filter((id) => id !== this.pedidoId);
+    },
+
+    descartarRascunho(id, campo) {
+      this.estados[id][campo] = "";
+      if (campo === "resposta") {
+        this.estados[id].arquivoInfo = null;
+        arquivos.delete(id);
+      }
+      if (campo === "motivoCancelamento") {
+        this.estados[id].cancelando = false;
+      }
+    },
+
+    removerArquivo(id, evento) {
+      const campo = evento.target.closest(".formulario-acao").querySelector("input[type=file]");
+      campo.value = "";
+      this.estados[id].arquivoInfo = null;
+      arquivos.delete(id);
     },
 
     get grupos() {
@@ -210,20 +427,30 @@ function paginaMeusPedidos() {
       return this.enviarAcao(id, "cancelar", corpo, "cancelado.");
     },
 
-    // Em erro, o texto digitado permanece; o rascunho só some no sucesso ou quando o
-    // pedido deixa de aceitar a ação.
+    comentar(id) {
+      const corpo = { mensagem: this.estados[id].comentario };
+      return this.enviarAcao(id, "comentarios", corpo, "comentário enviado.");
+    },
+
+    // Em erro, o texto digitado permanece; o rascunho só some no sucesso ou quando a
+    // pessoa o descarta.
     async enviarAcao(id, caminho, corpo, confirmacao) {
       const estado = this.estados[id];
       if (estado.enviando) {
         return;
       }
+      const campoErro = caminho === "comentarios" ? "erroComentario" : "erro";
       estado.enviando = true;
-      estado.erro = "";
+      estado[campoErro] = "";
       this.aviso = "";
       this.avisoErro = "";
+      sequencia += 1;
+      acoesEmAndamento += 1;
       const { status, dados } = await chamarApi("POST", "/api/pedidos/" + id + "/" + caminho, corpo);
+      sequencia += 1;
+      acoesEmAndamento -= 1;
       if (status === 401) {
-        location.replace("/login");
+        this.irParaLogin();
         return;
       }
       if (status === 200) {
@@ -231,20 +458,23 @@ function paginaMeusPedidos() {
           estado.resposta = "";
           estado.arquivoInfo = null;
           arquivos.delete(id);
+        } else if (caminho === "comentarios") {
+          estado.comentario = "";
         } else {
           estado.motivoCancelamento = "";
           estado.cancelando = false;
         }
         this.aviso = "Pedido #" + id + ": " + confirmacao;
-        await this.carregar();
+        await this.consultar();
       } else {
-        estado.erro = mensagemDeErroDoEnvio(status, dados);
+        const mensagem = mensagemDeErroDoEnvio(status, dados);
+        estado[campoErro] = mensagem;
         if (status === 409 || status === 404) {
-          await this.carregar();
+          await this.consultar();
         }
         // Quem já saiu da tela do pedido não veria o erro junto do formulário.
         if (this.pedidoId !== id) {
-          this.avisoErro = "Pedido #" + id + ": " + estado.erro;
+          this.avisoErro = "Pedido #" + id + ": " + mensagem;
         }
       }
       estado.enviando = false;

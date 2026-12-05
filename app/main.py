@@ -1,7 +1,9 @@
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 
 from app.configuracoes import DIRETORIO_STATIC
+from app.erros_validacao import tratar_erro_de_validacao
 from app.rotas import (
     acoes,
     anexos,
@@ -15,6 +17,7 @@ from app.rotas import (
 )
 
 app = FastAPI()
+app.add_exception_handler(RequestValidationError, tratar_erro_de_validacao)
 
 app.include_router(saude.roteador)
 app.include_router(autenticacao.roteador)

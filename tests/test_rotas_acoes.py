@@ -375,7 +375,7 @@ def test_solicitante_ve_o_ajuste_e_a_acao_necessaria(cliente_com_banco, pessoas,
     assert pedido["ajuste"]["motivo"] == "Há contratos mais urgentes hoje."
     assert pedido["ajuste"]["autor_nome"] == pessoas["juridico"].nome
     assert pedido["acao_necessaria"] == "Envie a minuta atualizada."
-    assert pedido["acoes"] == ["responder", "cancelar"]
+    assert pedido["acoes"] == ["responder", "cancelar", "comentar"]
 
 
 @pytest.mark.parametrize(
@@ -568,8 +568,8 @@ def test_sem_cabecalho_com_o_perfil_certo(
 @pytest.mark.parametrize(
     ("quem", "acoes"),
     [
-        ("dono", ["cancelar"]),
-        ("juridico", ["assumir", "cancelar", "ajustar_prioridade"]),
+        ("dono", ["cancelar", "comentar"]),
+        ("juridico", ["assumir", "cancelar", "ajustar_prioridade", "comentar"]),
     ],
 )
 def test_detalhe_do_pedido(cliente_com_banco, pessoas, novo_pedido, quem, acoes):

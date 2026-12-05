@@ -14,10 +14,6 @@ const STATUS_ENCERRADOS = ["concluida", "cancelada"];
 const FILTRO_SEM_RESPONSAVEL = "sem";
 const PREFIXO_FILTRO_NOME = "nome:";
 
-const INTERVALO_CONSULTA_MS = 10000;
-// Sem limite, uma consulta presa impediria todas as seguintes.
-const TEMPO_LIMITE_CONSULTA_MS = 10000;
-const DURACAO_MARCA_MS = 60000;
 const ROTULOS_MARCA = {
   novo: "Chegou agora",
   atualizado: "Atualizado",
@@ -38,6 +34,12 @@ const RASCUNHOS = [
     campo: "cancelamento",
     acao: "cancelar",
     rotulo: "Motivo do cancelamento",
+    status: ["recebida", "em_analise", "aguardando_solicitante"],
+  },
+  {
+    campo: "comentario",
+    acao: "comentar",
+    rotulo: "Comentário",
     status: ["recebida", "em_analise", "aguardando_solicitante"],
   },
 ];
@@ -105,51 +107,6 @@ function mensagemDeErroDaAcao(status, dados) {
   return "Não foi possível concluir a ação agora. Tente novamente.";
 }
 
-// Elementos que servem de referência para a tela não "pular" quando algo muda acima.
-const SELETOR_REFERENCIA =
-  "main .linha-pedido, main .colunas h2, main .colunas dt, main .colunas li, main .formulario-acao";
-
-function visivel(elemento) {
-  return elemento.isConnected && elemento.getClientRects().length > 0;
-}
-
-// Aplica uma mudança de dados mantendo no mesmo lugar o que a pessoa está vendo. O
-// campo em uso manda; sem ele, vale o deslocamento da maioria das referências (uma
-// linha que mudou de posição não arrasta a tela).
-function aplicarSemMoverTela(componente, aplicar) {
-  const campo = document.activeElement;
-  const emUso = campo && campo.matches("main textarea, main input, main select") ? [campo] : [];
-  const abaixoDoTopo = Array.from(document.querySelectorAll(SELETOR_REFERENCIA))
-    .filter((elemento) => visivel(elemento) && elemento.getBoundingClientRect().top >= 0)
-    .slice(0, 5);
-  const medir = (elemento) => ({ elemento, topo: elemento.getBoundingClientRect().top });
-  const campos = emUso.filter(visivel).map(medir);
-  const outros = abaixoDoTopo.map(medir);
-
-  aplicar();
-  // No alto da página não há o que compensar: o aviso novo deve aparecer.
-  if (window.scrollY === 0) {
-    return;
-  }
-  componente.$nextTick(() =>
-    requestAnimationFrame(() => {
-      const deslocamentos = (referencias) =>
-        referencias
-          .filter(({ elemento }) => visivel(elemento))
-          .map(({ elemento, topo }) => Math.round(elemento.getBoundingClientRect().top - topo));
-      let valores = deslocamentos(campos);
-      if (valores.length === 0) {
-        valores = deslocamentos(outros);
-      }
-      const vezes = (valor) => valores.filter((item) => item === valor).length;
-      const deslocamento = valores.sort((a, b) => vezes(b) - vezes(a))[0];
-      if (deslocamento) {
-        window.scrollBy(0, deslocamento);
-      }
-    })
-  );
-}
-
 // Um rascunho por ação, para um texto nunca ser enviado pelo botão de outra.
 function criarEstadoDoPedido() {
   return {
@@ -158,7 +115,10 @@ function criarEstadoDoPedido() {
     conclusao: "",
     cancelamento: "",
     motivo: "",
+    comentario: "",
     erro: "",
+    // Separado: o campo de comentário fica longe da barra de ações.
+    erroComentario: "",
     enviando: false,
   };
 }
@@ -243,6 +203,7 @@ function paginaJuridico() {
       this.avisoErro = "";
       for (const estado of Object.values(this.estados)) {
         estado.erro = "";
+        estado.erroComentario = "";
       }
       this.lerRota();
       window.scrollTo(0, 0);
@@ -729,8 +690,9 @@ function paginaJuridico() {
       if (!estado || estado.enviando) {
         return;
       }
+      const campoErro = campoRascunho === "comentario" ? "erroComentario" : "erro";
       estado.enviando = true;
-      estado.erro = "";
+      estado[campoErro] = "";
       this.aviso = "";
       this.avisoErro = "";
       sequencia += 1;
@@ -746,13 +708,16 @@ function paginaJuridico() {
         acoesProprias.add(id);
         if (campoRascunho) {
           estado[campoRascunho] = "";
-          this.formularios[id] = "";
+          // Comentar não fecha o formulário de ação que esteja aberto.
+          if (campoRascunho !== "comentario") {
+            this.formularios[id] = "";
+          }
         }
         this.aviso = "Pedido #" + id + ": " + confirmacao;
         await this.consultar();
       } else {
         const mensagem = mensagemDeErroDaAcao(status, dados);
-        estado.erro = mensagem;
+        estado[campoErro] = mensagem;
         if (status === 409 || status === 404) {
           await this.consultar();
         }
@@ -786,6 +751,11 @@ function paginaJuridico() {
     cancelar(id) {
       const corpo = { mensagem: this.estados[id].cancelamento };
       return this.executarAcao(id, "cancelar", corpo, "cancelado.", "cancelamento");
+    },
+
+    comentar(id) {
+      const corpo = { mensagem: this.estados[id].comentario };
+      return this.executarAcao(id, "comentarios", corpo, "comentário enviado.", "comentario");
     },
 
     ajustar(id, ajuste) {

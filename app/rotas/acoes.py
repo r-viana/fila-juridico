@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from app.banco import obter_sessao
@@ -10,7 +10,9 @@ from app.esquemas.acoes import (
     DadosAjustePrioridade,
     DadosAssumir,
     DadosCancelamento,
+    DadosComentario,
     DadosMudancaStatus,
+    DadosVisto,
 )
 from app.esquemas.pedidos import PedidoDetalhe
 from app.modelos import Usuario
@@ -30,11 +32,19 @@ from app.rotas.pedidos import (
 )
 from app.servicos import acoes, validacao_arquivo
 from app.servicos.armazenamento import Armazenamento, ErroArmazenamento, obter_armazenamento
-from app.servicos.pedidos import CotaArmazenamentoAtingida, PedidoNaoEncontrado, detalhar_pedido
+from app.servicos.pedidos import (
+    CotaArmazenamentoAtingida,
+    PedidoNaoEncontrado,
+    detalhar_pedido,
+    marcar_visto,
+)
 
 roteador = APIRouter(prefix="/api", tags=["acoes"])
 
 MENSAGEM_PEDIDO_MUDOU = "Este pedido mudou de situação. Atualize a tela."
+MENSAGEM_LIMITE_COMENTARIOS = (
+    f"Este pedido chegou ao limite de {acoes.MAXIMO_COMENTARIOS_POR_PEDIDO} comentários."
+)
 LIMITE_BYTES_CORPO_ACAO = 64_000
 
 exigir_juridico = exigir_perfil("juridico")
@@ -53,6 +63,8 @@ def _traduzir_erros() -> Iterator[None]:
         ) from None
     except acoes.AcaoNaoPermitida:
         raise HTTPException(status_code=409, detail=MENSAGEM_PEDIDO_MUDOU) from None
+    except acoes.LimiteDeComentarios:
+        raise HTTPException(status_code=409, detail=MENSAGEM_LIMITE_COMENTARIOS) from None
     except acoes.EntradaInvalida as erro:
         raise HTTPException(
             status_code=422,
@@ -130,6 +142,43 @@ def cancelar(
     with _traduzir_erros():
         pedido = acoes.cancelar_pedido(sessao, usuario, pedido_id, entrada.mensagem)
     return detalhar_pedido(pedido, usuario)
+
+
+@roteador.post(
+    "/pedidos/{pedido_id}/comentarios",
+    response_model=PedidoDetalhe,
+    max_body_size=LIMITE_BYTES_CORPO_ACAO,
+)
+def comentar(
+    pedido_id: Identificador,
+    resposta: Response,
+    usuario: Annotated[Usuario, Depends(exigir_juridico_ou_solicitante)],
+    _cabecalho: Annotated[None, Depends(verificar_cabecalho_app)],
+    sessao: Annotated[Session, Depends(obter_sessao)],
+    entrada: DadosComentario,
+) -> PedidoDetalhe:
+    resposta.headers["Cache-Control"] = "no-store"
+    with _traduzir_erros():
+        pedido = acoes.comentar(sessao, usuario, pedido_id, entrada.mensagem)
+    return detalhar_pedido(pedido, usuario)
+
+
+@roteador.post(
+    "/pedidos/{pedido_id}/visto",
+    status_code=204,
+    max_body_size=LIMITE_BYTES_CORPO_ACAO,
+)
+def registrar_visto(
+    pedido_id: Identificador,
+    resposta: Response,
+    solicitante: Annotated[Usuario, Depends(exigir_solicitante)],
+    _cabecalho: Annotated[None, Depends(verificar_cabecalho_app)],
+    sessao: Annotated[Session, Depends(obter_sessao)],
+    entrada: DadosVisto,
+) -> None:
+    resposta.headers["Cache-Control"] = "no-store"
+    with _traduzir_erros():
+        marcar_visto(sessao, solicitante.id, pedido_id, entrada.ultimo_evento_id)
 
 
 # Mesmos limites de POST /api/pedidos. `resposta` tem padrão vazio porque o FastAPI trata

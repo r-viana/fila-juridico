@@ -57,6 +57,61 @@ function descreverEvento(evento) {
   return rotulo;
 }
 
+// ---------------------------------------------------------------- consulta periódica
+// Usado pela fila do Jurídico e por Meus pedidos.
+
+const INTERVALO_CONSULTA_MS = 10000;
+// Sem limite, uma consulta presa impediria todas as seguintes.
+const TEMPO_LIMITE_CONSULTA_MS = 10000;
+const DURACAO_MARCA_MS = 60000;
+
+// Elementos que servem de referência para a tela não "pular" quando algo muda acima.
+const SELETOR_REFERENCIA =
+  "main .linha-pedido, main .colunas h2, main .colunas dt, main .colunas li, main .formulario-acao";
+
+function visivel(elemento) {
+  return elemento.isConnected && elemento.getClientRects().length > 0;
+}
+
+// Aplica uma mudança de dados mantendo no mesmo lugar o que a pessoa está vendo. O
+// campo em uso manda; sem ele, vale o deslocamento da maioria das referências (uma
+// linha que mudou de posição não arrasta a tela).
+function aplicarSemMoverTela(componente, aplicar) {
+  const campo = document.activeElement;
+  const emUso = campo && campo.matches("main textarea, main input, main select") ? [campo] : [];
+  const abaixoDoTopo = Array.from(document.querySelectorAll(SELETOR_REFERENCIA))
+    .filter((elemento) => visivel(elemento) && elemento.getBoundingClientRect().top >= 0)
+    .slice(0, 5);
+  const medir = (elemento) => ({ elemento, topo: elemento.getBoundingClientRect().top });
+  const campos = emUso.filter(visivel).map(medir);
+  const outros = abaixoDoTopo.map(medir);
+
+  aplicar();
+  // No alto da página não há o que compensar: o aviso novo deve aparecer.
+  if (window.scrollY === 0) {
+    return;
+  }
+  componente.$nextTick(() =>
+    requestAnimationFrame(() => {
+      const deslocamentos = (referencias) =>
+        referencias
+          .filter(({ elemento }) => visivel(elemento))
+          .map(({ elemento, topo }) => Math.round(elemento.getBoundingClientRect().top - topo));
+      let valores = deslocamentos(campos);
+      if (valores.length === 0) {
+        valores = deslocamentos(outros);
+      }
+      const vezes = (valor) => valores.filter((item) => item === valor).length;
+      const deslocamento = valores.sort((a, b) => vezes(b) - vezes(a))[0];
+      if (deslocamento) {
+        window.scrollBy(0, deslocamento);
+      }
+    })
+  );
+}
+
+// ---------------------------------------------------------------- API
+
 async function chamarApi(metodo, caminho, corpo, sinal) {
   // X-Requisicao-App em todas as chamadas: segunda camada contra CSRF nas rotas multipart.
   const opcoes = {
