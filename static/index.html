@@ -5,22 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Demandas ao Jurídico</title>
   <link rel="stylesheet" href="/static/estilo.css">
+  <script defer src="/static/js/sessao.js"></script>
   <!-- Alpine.js 3.17.6, baixado de https://cdn.jsdelivr.net/npm/alpinejs@3.17.6/dist/cdn.min.js -->
   <script>
+    // Só redireciona: para a página inicial do perfil, com login, ou para /login.
     function paginaInicial() {
       return {
-        estadoBanco: "verificando",
         async init() {
-          // Só é "conectado" com status 200 e corpo JSON confirmando; qualquer outra
-          // situação (outro status, corpo que não é JSON, erro de rede) é "indisponível".
-          try {
-            const resposta = await fetch("/api/saude", { cache: "no-store" });
-            const corpo = await resposta.json();
-            this.estadoBanco =
-              resposta.status === 200 && corpo.banco === "conectado" ? "conectado" : "indisponível";
-          } catch (erro) {
-            this.estadoBanco = "indisponível";
-          }
+          const usuario = await obterUsuarioAtual();
+          location.replace(usuario ? CAMINHO_INICIAL[usuario.perfil] : "/login");
         },
       };
     }
@@ -29,9 +22,7 @@
 </head>
 <body x-data="paginaInicial()">
   <main>
-    <h1>Demandas ao Jurídico</h1>
-    <p x-text="estadoBanco === 'verificando' ? 'Banco: verificando...' : 'Banco: ' + estadoBanco">Banco: verificando...</p>
-    <a href="/docs">Documentação da API</a>
+    <p>Carregando...</p>
   </main>
 </body>
 </html>

@@ -1,17 +1,24 @@
-# Dependencias diretas: fastapi, uvicorn, sqlalchemy, psycopg[binary], pydantic-settings.
-# Para regenerar este arquivo, em um venv limpo:
-#   pip install fastapi uvicorn sqlalchemy "psycopg[binary]" pydantic-settings
+# Dependencias diretas: fastapi, uvicorn, sqlalchemy, psycopg[binary], pydantic-settings,
+# pwdlib[argon2], itsdangerous.
+# Para regenerar este arquivo sem atualizar o que ja esta em producao, em um venv limpo:
+#   pip install -c requirements.txt fastapi uvicorn sqlalchemy "psycopg[binary]" pydantic-settings "pwdlib[argon2]" itsdangerous
 #   pip freeze
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
+argon2-cffi==25.1.0
+argon2-cffi-bindings==26.2.0
+cffi==2.1.1
 click==8.5.1
 fastapi==0.165.1
 h11==0.16.0
 idna==3.21
+itsdangerous==2.2.0
 opentelemetry-api==1.45.3
 psycopg==3.3.9
 psycopg-binary==3.3.9
+pwdlib==0.4.2
+pycparser==3.12
 pydantic==2.14.4
 pydantic-settings==2.16.4
 pydantic_core==2.50.5

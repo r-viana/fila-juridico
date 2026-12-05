@@ -49,3 +49,86 @@ def test_configuracoes_invalida_nao_expoe_senha(monkeypatch):
         Configuracoes(_env_file=None)
 
     assert "senha-sentinela" not in str(erro.value)
+
+
+URL_BANCO_FALSA = "postgresql://u:s@h:6543/postgres"
+VARIAVEIS_OPCIONAIS = (
+    "SESSAO_SEGREDO",
+    "DATABASE_URL_MIGRACOES",
+    "ADMIN_NOME",
+    "ADMIN_EMAIL",
+    "ADMIN_SENHA",
+)
+
+
+@pytest.fixture
+def ambiente_sem_opcionais(monkeypatch):
+    for nome in VARIAVEIS_OPCIONAIS:
+        monkeypatch.delenv(nome, raising=False)
+    monkeypatch.setenv("DATABASE_URL", URL_BANCO_FALSA)
+
+
+def test_linhas_vazias_no_env_viram_none(tmp_path, monkeypatch):
+    # Reproduz exatamente uma linha "NOME=" vazia num arquivo .env.
+    for nome in ("DATABASE_URL", *VARIAVEIS_OPCIONAIS):
+        monkeypatch.delenv(nome, raising=False)
+    arquivo_env = tmp_path / ".env"
+    linhas_vazias = "".join(f"{nome}=\n" for nome in VARIAVEIS_OPCIONAIS)
+    arquivo_env.write_text(f"DATABASE_URL={URL_BANCO_FALSA}\n{linhas_vazias}", encoding="utf-8")
+
+    configuracoes = Configuracoes(_env_file=arquivo_env)
+
+    assert configuracoes.segredo_sessao is None
+    assert configuracoes.url_banco_migracoes is None
+    assert configuracoes.admin_nome is None
+    assert configuracoes.admin_email is None
+    assert configuracoes.admin_senha is None
+
+
+def test_valores_so_com_espacos_viram_none(ambiente_sem_opcionais, monkeypatch):
+    monkeypatch.setenv("SESSAO_SEGREDO", "   ")
+    monkeypatch.setenv("DATABASE_URL_MIGRACOES", "   ")
+
+    configuracoes = Configuracoes(_env_file=None)
+
+    assert configuracoes.segredo_sessao is None
+    assert configuracoes.url_banco_migracoes is None
+
+
+def test_segredo_sessao_curto_falha_sem_expor_valor(ambiente_sem_opcionais, monkeypatch):
+    monkeypatch.setenv("SESSAO_SEGREDO", "curto-sentinela")
+
+    with pytest.raises(ValidationError) as erro:
+        Configuracoes(_env_file=None)
+
+    assert "curto-sentinela" not in str(erro.value)
+
+
+def test_segredo_sessao_longo_e_aceito_sem_espacos_em_volta(ambiente_sem_opcionais, monkeypatch):
+    segredo = "x" * 40
+    monkeypatch.setenv("SESSAO_SEGREDO", f"  {segredo}  ")
+
+    configuracoes = Configuracoes(_env_file=None)
+
+    assert configuracoes.segredo_sessao.get_secret_value() == segredo
+
+
+def test_url_de_migracoes_e_normalizada(ambiente_sem_opcionais, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL_MIGRACOES", "postgresql://u:s@h:5432/postgres")
+
+    configuracoes = Configuracoes(_env_file=None)
+
+    assert (
+        configuracoes.url_banco_migracoes.get_secret_value()
+        == "postgresql+psycopg://u:s@h:5432/postgres"
+    )
+
+
+def test_sem_variaveis_opcionais_os_campos_ficam_none(ambiente_sem_opcionais):
+    configuracoes = Configuracoes(_env_file=None)
+
+    assert configuracoes.segredo_sessao is None
+    assert configuracoes.url_banco_migracoes is None
+    assert configuracoes.admin_nome is None
+    assert configuracoes.admin_email is None
+    assert configuracoes.admin_senha is None

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jurídico - Demandas ao Jurídico</title>
+  <link rel="stylesheet" href="/static/estilo.css">
+  <script defer src="/static/js/sessao.js"></script>
+  <script>
+    function paginaJuridico() {
+      return {
+        usuario: null,
+        async init() {
+          this.usuario = await exigirPerfil(["juridico"]);
+        },
+      };
+    }
+  </script>
+  <script defer src="/static/vendor/alpine.min.js"></script>
+</head>
+<body x-data="paginaJuridico()">
+  <main x-show="usuario" x-cloak>
+    <header class="cabecalho">
+      <h1>Jurídico</h1>
+      <p>
+        Olá, <span x-text="usuario ? usuario.nome : ''"></span>
+        <button type="button" @click="sair()">Sair</button>
+      </p>
+    </header>
+    <p>Fila do Jurídico: em construção</p>
+  </main>
+</body>
+</html>

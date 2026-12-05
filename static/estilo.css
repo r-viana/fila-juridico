@@ -4,3 +4,70 @@ body {
   margin: 0 auto;
   padding: 1rem;
 }
+
+[x-cloak] {
+  display: none !important;
+}
+
+.cabecalho {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tabela th,
+.tabela td {
+  text-align: left;
+  padding: 0.4rem;
+  border-bottom: 1px solid #ddd;
+}
+
+.selo {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.25rem;
+  background: #eef;
+  font-size: 0.8rem;
+}
+
+.erro {
+  color: #a00;
+}
+
+.aviso {
+  padding: 0.75rem;
+  border: 1px solid #c90;
+  border-radius: 0.25rem;
+  background: #fff8e1;
+}
+
+.formulario label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.formulario input,
+.formulario select {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  padding: 0.3rem;
+  box-sizing: border-box;
+}
+
+button {
+  padding: 0.3rem 0.8rem;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meus pedidos - Demandas ao Jurídico</title>
+  <link rel="stylesheet" href="/static/estilo.css">
+  <script defer src="/static/js/sessao.js"></script>
+  <script>
+    function paginaSolicitante() {
+      return {
+        usuario: null,
+        async init() {
+          this.usuario = await exigirPerfil(["solicitante"]);
+        },
+      };
+    }
+  </script>
+  <script defer src="/static/vendor/alpine.min.js"></script>
+</head>
+<body x-data="paginaSolicitante()">
+  <main x-show="usuario" x-cloak>
+    <header class="cabecalho">
+      <h1>Meus pedidos</h1>
+      <p>
+        Olá, <span x-text="usuario ? usuario.nome : ''"></span>
+        (<span x-text="usuario && usuario.area ? ROTULOS_AREA[usuario.area] : ''"></span>)
+        <button type="button" @click="sair()">Sair</button>
+      </p>
+    </header>
+    <p>Meus pedidos: em construção</p>
+  </main>
+</body>
+</html>

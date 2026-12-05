@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administração - Demandas ao Jurídico</title>
+  <link rel="stylesheet" href="/static/estilo.css">
+  <script defer src="/static/js/sessao.js"></script>
+  <script defer src="/static/js/admin.js"></script>
+  <script defer src="/static/vendor/alpine.min.js"></script>
+</head>
+<body x-data="paginaAdmin()">
+  <main x-show="usuario" x-cloak>
+    <header class="cabecalho">
+      <h1>Administração</h1>
+      <p>
+        <span x-text="usuario ? usuario.nome : ''"></span>
+        <button type="button" @click="sair()">Sair</button>
+      </p>
+    </header>
+
+    <section>
+      <h2>Usuários</h2>
+      <p class="erro" x-show="erroLista" x-text="erroLista"></p>
+      <table class="tabela">
+        <thead>
+          <tr>
+            <th>Nome</th>
+            <th>E-mail</th>
+            <th>Perfil</th>
+            <th>Área</th>
+            <th>Situação</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-for="item in usuarios" :key="item.id">
+            <tr>
+              <td>
+                <span x-text="item.nome"></span>
+                <span x-show="usuario && item.id === usuario.id">(você)</span>
+              </td>
+              <td x-text="item.email"></td>
+              <td x-text="ROTULOS_PERFIL[item.perfil]"></td>
+              <td x-text="item.area ? ROTULOS_AREA[item.area] : '-'"></td>
+              <td>
+                <span x-text="item.ativo ? 'Ativo' : 'Desativado'"></span>
+                <span class="selo" x-show="item.protegido">Demonstração (protegida)</span>
+              </td>
+              <td>
+                <button type="button" x-show="podeDesativar(item)" @click="desativar(item)">Desativar</button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Novo usuário</h2>
+      <template x-if="senhaCriada">
+        <p class="aviso">
+          Senha temporária de <strong x-text="senhaCriada.nome"></strong>:
+          <code x-text="senhaCriada.senha"></code>.
+          Copie agora, ela não será mostrada de novo.
+        </p>
+      </template>
+      <form class="formulario" @submit.prevent="criar()">
+        <label>
+          Nome
+          <input type="text" x-model="formulario.nome" required minlength="2" maxlength="120">
+        </label>
+        <label>
+          E-mail
+          <input type="email" x-model="formulario.email" required maxlength="254">
+        </label>
+        <label>
+          Perfil
+          <select x-model="formulario.perfil" @change="trocarPerfil()" required>
+            <option value="">Selecione</option>
+            <template x-for="(rotulo, codigo) in ROTULOS_PERFIL" :key="codigo">
+              <option :value="codigo" x-text="rotulo"></option>
+            </template>
+          </select>
+        </label>
+        <label x-show="formulario.perfil === 'solicitante'">
+          Área
+          <select x-model="formulario.area" :required="formulario.perfil === 'solicitante'">
+            <option value="">Selecione</option>
+            <template x-for="(rotulo, codigo) in ROTULOS_AREA" :key="codigo">
+              <option :value="codigo" x-text="rotulo"></option>
+            </template>
+          </select>
+        </label>
+        <p class="erro" x-show="erroFormulario" x-text="erroFormulario"></p>
+        <button type="submit" :disabled="enviando">Criar usuário</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
