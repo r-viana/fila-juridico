@@ -1,5 +1,5 @@
 // Popup "Como usar" de cada tela. Abre sozinho na primeira visita (por navegador) e fica
-// disponível no botão "? Como usar". O texto vem daqui e entra na página só como texto.
+// disponível no botão "Como usar?". O texto vem daqui e entra na página só como texto.
 (function () {
   const AJUDAS = {
     login: {
@@ -132,7 +132,7 @@
     caixa.addEventListener("close", lembrar);
     document.body.appendChild(caixa);
 
-    const botao = elemento("button", "? Como usar", "botao-ajuda");
+    const botao = elemento("button", "Como usar?", "botao-ajuda");
     botao.type = "button";
     botao.addEventListener("click", () => {
       if (!caixa.open) {
@@ -164,6 +164,8 @@
       const pronta = !tela || getComputedStyle(tela).display !== "none";
       if (pronta && !caixa.open) {
         clearInterval(espera);
+        // Marca ao abrir: recarregar ou sair sem fechar também conta como visto.
+        lembrar();
         caixa.showModal();
       } else if (tentativas > 40) {
         clearInterval(espera);
