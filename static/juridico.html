@@ -122,6 +122,9 @@
           </thead>
           <template x-for="secao in secoesVisiveis" :key="secao.codigo">
             <tbody>
+              <tr class="bloco" :class="{ meu: secao.blocoMeu }" x-show="secao.cabecalhoBloco">
+                <th colspan="5" scope="colgroup" x-text="secao.bloco"></th>
+              </tr>
               <tr class="grupo">
                 <th colspan="5" scope="colgroup" x-text="secao.titulo"></th>
               </tr>
@@ -142,7 +145,7 @@
                       <strong class="agora" x-show="posicoes[cartao.id] === 1">Atacar agora.</strong>
                     </div>
                     <div>
-                      <span class="marca novo" :class="{ pulsa: marcas[cartao.id] && marcas[cartao.id].tipo === 'novo' }"
+                      <span class="marca novo" :class="{ pulsa: marcas[cartao.id] }"
                             x-show="marcas[cartao.id]" x-text="textoMarca(cartao.id)"></span>
                       <span class="marca atraso pulsa" x-show="cartao.prazo_curto">Prazo curto solicitado</span>
                       <span class="marca perto pulsa" x-show="cartao.vence_na_semana">Vence nesta semana</span>

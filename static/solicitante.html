@@ -19,7 +19,6 @@
         <span class="contagem" x-text="pendencias || ''"></span>
         <small class="suave" x-show="pendencias > 0">com ação necessária ou novidade</small>
       </a>
-      <a href="/usuario/novo">Novo pedido</a>
 
       <p class="quem suave">
         <span x-text="usuario ? usuario.nome : ''"></span><br>
@@ -48,12 +47,14 @@
 
       <!-- Lista -->
       <section x-show="pedidoId === null">
-        <h1>Meus pedidos</h1>
+        <div class="titulo-pagina">
+          <h1>Meus pedidos</h1>
+          <button type="button" class="principal" @click="novoPedido()">+ Novo pedido</button>
+        </div>
 
         <template x-if="!carregando && !erroCarga && pedidos.length === 0">
           <div class="vazio">
             <p>Você ainda não abriu pedidos.</p>
-            <button type="button" class="principal" @click="novoPedido()">Novo pedido</button>
           </div>
         </template>
 
@@ -81,7 +82,7 @@
                          x-text="pedido.tipo_rotulo + '. ' + (ROTULOS_STATUS[pedido.status] || pedido.status) + '.'"></div>
                     <div class="suave" x-show="textoQuemEnviou(pedido)" x-text="textoQuemEnviou(pedido)"></div>
                     <div x-show="pedido.novidade || pedido.prazo_curto">
-                      <span class="marca novo" x-show="pedido.novidade">Novidade</span>
+                      <span class="marca novo pulsa" x-show="pedido.novidade">Novo comentário</span>
                       <span class="marca atraso" x-show="pedido.prazo_curto">Prazo curto solicitado</span>
                     </div>
                     <div class="texto-livre" x-show="textoPedidoDoJuridico(pedido)"

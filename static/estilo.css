@@ -421,6 +421,21 @@ button.botao-perigo:disabled {
   background: #f8fafb;
 }
 
+.tabela-fila tr.bloco th {
+  padding: 0.6rem 0.6rem;
+  border-bottom: 2px solid var(--tinta);
+  color: var(--tinta);
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.tabela-fila tr.bloco.meu th {
+  background: var(--acao);
+  border-bottom-color: var(--acao);
+  color: #fff;
+}
+
 .tabela-fila tr.grupo th {
   padding: 0.35rem 0.6rem;
   border-bottom: 1px solid var(--linha);

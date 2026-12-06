@@ -16,7 +16,7 @@ const PREFIXO_FILTRO_NOME = "nome:";
 
 const ROTULOS_MARCA = {
   novo: "Chegou agora",
-  atualizado: "Atualizado",
+  atualizado: "Novo comentário",
 };
 
 // Cada rascunho, a ação que o envia e as situações em que ela existe.
@@ -333,15 +333,34 @@ function paginaJuridico() {
       if (!this.fila) {
         return [];
       }
-      return this.fila.secoes
-        .map((secao) => ({
-          codigo: secao.codigo,
-          titulo: secao.titulo,
-          pedidos: secao.pedidos.filter(
-            (cartao) => this.pertenceALista(cartao, this.listaAtual) && this.passaNosFiltros(cartao)
-          ),
-        }))
-        .filter((secao) => secao.pedidos.length > 0);
+      const visiveis = this.fila.secoes.map((secao) => ({
+        codigo: secao.codigo,
+        titulo: secao.titulo,
+        pedidos: secao.pedidos.filter(
+          (cartao) => this.pertenceALista(cartao, this.listaAtual) && this.passaNosFiltros(cartao)
+        ),
+      }));
+      if (this.listaAtual !== "atendimento") {
+        return visiveis.filter((secao) => secao.pedidos.length > 0);
+      }
+      // Em atendimento: primeiro os pedidos de quem está logado, depois os das outras
+      // pessoas, cada bloco com as mesmas seções e a mesma ordem do servidor.
+      const blocos = [
+        { codigo: "meus", titulo: "Seus pedidos", meus: true },
+        { codigo: "outros", titulo: "Outros pedidos em atendimento", meus: false },
+      ];
+      return blocos.flatMap((bloco) =>
+        visiveis
+          .map((secao) => ({
+            codigo: bloco.codigo + "." + secao.codigo,
+            titulo: secao.titulo,
+            bloco: bloco.titulo,
+            blocoMeu: bloco.meus,
+            pedidos: secao.pedidos.filter((cartao) => cartao.sou_responsavel === bloco.meus),
+          }))
+          .filter((secao) => secao.pedidos.length > 0)
+          .map((secao, indice) => ({ ...secao, cabecalhoBloco: indice === 0 }))
+      );
     },
 
     get totalVisivel() {
