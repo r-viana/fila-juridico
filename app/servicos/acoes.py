@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.esquemas.acoes import DadosAjustePrioridade, DadosMudancaStatus
 from app.modelos import Anexo, Evento, Pedido, Usuario
-from app.servicos import datas, validacao_arquivo
+from app.servicos import apresentacao, datas, validacao_arquivo
 from app.servicos.armazenamento import Armazenamento
 from app.servicos.fluxo import acoes_permitidas
 from app.servicos.gravacao_anexo import gravar_com_anexo
@@ -83,8 +83,16 @@ def _exigir_texto(texto: str, minimo: int, maximo: int) -> str:
     return normalizado
 
 
-def _exigir_acao(pedido: Pedido, perfil: str, usuario_id: int, acao: str) -> None:
-    if acao not in acoes_permitidas(pedido.status, perfil, pedido.responsavel_id == usuario_id):
+def _exigir_acao(
+    pedido: Pedido, perfil: str, usuario_id: int, acao: str, *, eh_apresentacao: bool = False
+) -> None:
+    permitidas = acoes_permitidas(
+        pedido.status,
+        perfil,
+        pedido.responsavel_id == usuario_id,
+        eh_apresentacao=eh_apresentacao,
+    )
+    if acao not in permitidas:
         raise AcaoNaoPermitida()
 
 
@@ -153,6 +161,9 @@ def mudar_status(
 
 
 def cancelar_pedido(sessao: Session, usuario: Usuario, pedido_id: int, texto: str) -> Pedido:
+    # 403, e não 409: não é a situação do pedido que impede.
+    if apresentacao.eh_conta_apresentacao(usuario):
+        raise PermissaoNegada()
     pedido = buscar_pedido_permitido(sessao, pedido_id, usuario, com_trava=True)
     _exigir_acao(pedido, usuario.perfil, usuario.id, "cancelar")
     mensagem = _exigir_texto(texto, TAMANHO_MINIMO_MENSAGEM, TAMANHO_MAXIMO_MENSAGEM)
@@ -165,15 +176,31 @@ def cancelar_pedido(sessao: Session, usuario: Usuario, pedido_id: int, texto: st
     return pedido
 
 
-def comentar(sessao: Session, usuario: Usuario, pedido_id: int, texto: str) -> Pedido:
+def comentar(
+    sessao: Session,
+    usuario: Usuario,
+    pedido_id: int,
+    texto: str,
+    *,
+    geracao: int | None = None,
+) -> Pedido:
+    usuario_id = usuario.id
+    da_apresentacao = apresentacao.eh_conta_apresentacao(usuario)
+    if da_apresentacao:
+        # Sempre antes da trava do pedido, na mesma ordem do restaurar.
+        rodada = apresentacao.travar_rodada(sessao, geracao)
     # A trava do pedido serializa a contagem do limite e mantém os ids de evento do pedido
     # na ordem de gravação, da qual depende a marca de "visto".
     pedido = buscar_pedido_permitido(sessao, pedido_id, usuario, com_trava=True)
-    _exigir_acao(pedido, usuario.perfil, usuario.id, "comentar")
+    _exigir_acao(
+        pedido, usuario.perfil, usuario_id, "comentar", eh_apresentacao=da_apresentacao
+    )
     mensagem = _exigir_texto(texto, TAMANHO_MINIMO_COMENTARIO, TAMANHO_MAXIMO_MENSAGEM)
     comentarios = sum(1 for evento in pedido.eventos if evento.tipo == "comentario")
     if comentarios >= MAXIMO_COMENTARIOS_POR_PEDIDO:
         raise LimiteDeComentarios()
+    if da_apresentacao:
+        apresentacao.conferir_limite_de_comentarios(sessao, rodada, usuario_id)
 
     _registrar_evento(pedido, usuario.id, "comentario", datas.agora_utc(), mensagem=mensagem)
     sessao.commit()
@@ -211,14 +238,19 @@ def responder_complemento(
     resposta: str,
     arquivo: ArquivoRecebido | None,
     armazenamento: Armazenamento,
+    *,
+    geracao: int | None = None,
 ) -> Pedido:
     # Guardados antes do rollback de gravar_com_anexo, que expira `solicitante`.
     solicitante_id = solicitante.id
     perfil = solicitante.perfil
+    da_apresentacao = apresentacao.eh_conta_apresentacao(solicitante)
 
     # Primeira conferência, sem trava: evita validar e enviar arquivo à toa.
-    pedido = buscar_pedido(sessao, pedido_id, solicitante_id=solicitante_id)
-    _exigir_acao(pedido, perfil, solicitante_id, "responder")
+    pedido = buscar_pedido(
+        sessao, pedido_id, solicitante_id=solicitante_id, da_apresentacao=da_apresentacao
+    )
+    _exigir_acao(pedido, perfil, solicitante_id, "responder", eh_apresentacao=da_apresentacao)
 
     erros: dict[str, str] = {}
     texto, erro_texto = normalizar_texto(
@@ -227,7 +259,10 @@ def responder_complemento(
     if erro_texto is not None:
         erros["mensagem"] = erro_texto
     anexo = None
-    if arquivo is not None:
+    if da_apresentacao and arquivo is not None:
+        # Recusado antes de examinar o conteúdo: nada chega ao armazenamento.
+        erros["arquivo"] = "A apresentação não aceita anexo."
+    elif arquivo is not None:
         try:
             anexo = validacao_arquivo.validar_arquivo(arquivo.nome_enviado, arquivo.conteudo)
         except validacao_arquivo.ArquivoInvalido as erro:
@@ -237,8 +272,16 @@ def responder_complemento(
 
     def registrar(caminho: str | None) -> Pedido:
         # Releitura com trava: o pedido pode ter sido cancelado ou retomado durante o upload.
-        atual = buscar_pedido(sessao, pedido_id, solicitante_id=solicitante_id, com_trava=True)
-        _exigir_acao(atual, perfil, solicitante_id, "responder")
+        if da_apresentacao:
+            apresentacao.travar_rodada(sessao, geracao)
+        atual = buscar_pedido(
+            sessao,
+            pedido_id,
+            solicitante_id=solicitante_id,
+            com_trava=True,
+            da_apresentacao=da_apresentacao,
+        )
+        _exigir_acao(atual, perfil, solicitante_id, "responder", eh_apresentacao=da_apresentacao)
         agora = datas.agora_utc()
         evento = _registrar_evento(
             atual,

@@ -19,13 +19,19 @@
 
       <p class="quem suave">
         <span x-text="usuario ? usuario.nome : ''"></span><br>
-        <span x-text="usuario && usuario.area ? ROTULOS_AREA[usuario.area] : ''"></span><br>
-        <button type="button" class="link" @click="sair()">Sair</button>
+        <span x-text="usuario && usuario.area && !usuario.apresentacao ? ROTULOS_AREA[usuario.area] : ''"></span><br>
+        <button type="button" class="link" x-show="!(usuario && usuario.apresentacao)" @click="sair()">Sair</button>
       </p>
     </nav>
 
     <main class="conteudo">
+      <p class="aviso encerrada" role="alert" x-show="apresentacaoEncerrada">
+        Apresentação encerrada. Leia o QR de novo.
+      </p>
       <h1>Novo pedido ao Jurídico</h1>
+      <p class="aviso" x-show="usuario && usuario.apresentacao">
+        Demonstração ao vivo: use somente dados inventados. Outras pessoas verão o que você escrever.
+      </p>
 
       <p x-show="carregando">Carregando...</p>
       <p class="erro" role="alert" x-show="erroCarga" x-text="erroCarga"></p>
@@ -49,6 +55,21 @@
         <section>
           <h2 class="bloco" x-text="tipo.rotulo"></h2>
           <form class="formulario" @submit.prevent="enviar()">
+            <template x-if="usuario && usuario.apresentacao">
+              <div>
+                <label>
+                  Seu nome *
+                  <input type="text" x-model="nomeInformado" maxlength="60" autocomplete="off">
+                  <span class="erro" x-show="erroDe('nome_informado')" x-text="erroDe('nome_informado')"></span>
+                </label>
+                <label>
+                  Empresa *
+                  <input type="text" x-model="empresaInformada" maxlength="60" autocomplete="off">
+                  <span class="erro" x-show="erroDe('empresa_informada')"
+                        x-text="erroDe('empresa_informada')"></span>
+                </label>
+              </div>
+            </template>
             <label>
               Resumo do pedido *
               <input type="text" x-model="titulo" maxlength="120">

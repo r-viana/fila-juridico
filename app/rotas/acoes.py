@@ -20,6 +20,7 @@ from app.rotas.dependencias import (
     Identificador,
     exigir_perfil,
     exigir_solicitante,
+    obter_geracao_sessao,
     verificar_cabecalho_app,
 )
 from app.rotas.pedidos import (
@@ -31,6 +32,7 @@ from app.rotas.pedidos import (
     ler_arquivo_enviado,
 )
 from app.servicos import acoes, validacao_arquivo
+from app.servicos.apresentacao import LimiteDeComentariosDaApresentacao
 from app.servicos.armazenamento import Armazenamento, ErroArmazenamento, obter_armazenamento
 from app.servicos.pedidos import (
     CotaArmazenamentoAtingida,
@@ -45,6 +47,7 @@ MENSAGEM_PEDIDO_MUDOU = "Este pedido mudou de situação. Atualize a tela."
 MENSAGEM_LIMITE_COMENTARIOS = (
     f"Este pedido chegou ao limite de {acoes.MAXIMO_COMENTARIOS_POR_PEDIDO} comentários."
 )
+MENSAGEM_LIMITE_COMENTARIOS_APRESENTACAO = "Esta apresentação chegou ao limite de comentários."
 LIMITE_BYTES_CORPO_ACAO = 64_000
 
 exigir_juridico = exigir_perfil("juridico")
@@ -65,6 +68,10 @@ def _traduzir_erros() -> Iterator[None]:
         raise HTTPException(status_code=409, detail=MENSAGEM_PEDIDO_MUDOU) from None
     except acoes.LimiteDeComentarios:
         raise HTTPException(status_code=409, detail=MENSAGEM_LIMITE_COMENTARIOS) from None
+    except LimiteDeComentariosDaApresentacao:
+        raise HTTPException(
+            status_code=409, detail=MENSAGEM_LIMITE_COMENTARIOS_APRESENTACAO
+        ) from None
     except acoes.EntradaInvalida as erro:
         raise HTTPException(
             status_code=422,
@@ -155,11 +162,12 @@ def comentar(
     usuario: Annotated[Usuario, Depends(exigir_juridico_ou_solicitante)],
     _cabecalho: Annotated[None, Depends(verificar_cabecalho_app)],
     sessao: Annotated[Session, Depends(obter_sessao)],
+    geracao: Annotated[int | None, Depends(obter_geracao_sessao)],
     entrada: DadosComentario,
 ) -> PedidoDetalhe:
     resposta.headers["Cache-Control"] = "no-store"
     with _traduzir_erros():
-        pedido = acoes.comentar(sessao, usuario, pedido_id, entrada.mensagem)
+        pedido = acoes.comentar(sessao, usuario, pedido_id, entrada.mensagem, geracao=geracao)
     return detalhar_pedido(pedido, usuario)
 
 
@@ -174,11 +182,14 @@ def registrar_visto(
     solicitante: Annotated[Usuario, Depends(exigir_solicitante)],
     _cabecalho: Annotated[None, Depends(verificar_cabecalho_app)],
     sessao: Annotated[Session, Depends(obter_sessao)],
+    geracao: Annotated[int | None, Depends(obter_geracao_sessao)],
     entrada: DadosVisto,
 ) -> None:
     resposta.headers["Cache-Control"] = "no-store"
     with _traduzir_erros():
-        marcar_visto(sessao, solicitante.id, pedido_id, entrada.ultimo_evento_id)
+        marcar_visto(
+            sessao, solicitante, pedido_id, entrada.ultimo_evento_id, geracao=geracao
+        )
 
 
 # Mesmos limites de POST /api/pedidos. `resposta` tem padrão vazio porque o FastAPI trata
@@ -195,12 +206,19 @@ def responder_complemento(
     _cabecalho: Annotated[None, Depends(verificar_cabecalho_app)],
     sessao: Annotated[Session, Depends(obter_sessao)],
     armazenamento: Annotated[Armazenamento, Depends(obter_armazenamento)],
+    geracao: Annotated[int | None, Depends(obter_geracao_sessao)],
     resposta: Annotated[str, Form()] = "",
     arquivo: Annotated[UploadFile | None, File()] = None,
 ) -> PedidoDetalhe:
     arquivo_recebido = ler_arquivo_enviado(arquivo)
     with _traduzir_erros():
         pedido = acoes.responder_complemento(
-            sessao, solicitante, pedido_id, resposta, arquivo_recebido, armazenamento
+            sessao,
+            solicitante,
+            pedido_id,
+            resposta,
+            arquivo_recebido,
+            armazenamento,
+            geracao=geracao,
         )
     return detalhar_pedido(pedido, solicitante)

@@ -150,16 +150,33 @@ async function chamarApi(metodo, caminho, corpo, sinal) {
   return { status: resposta.status, dados: dados };
 }
 
-async function obterUsuarioAtual() {
+// ---------------------------------------------------------------- sessão
+
+// Igual à do servidor (app/servicos/apresentacao.py), que a manda no 401.
+const MENSAGEM_APRESENTACAO_ENCERRADA = "Apresentação encerrada. Leia o QR de novo.";
+
+async function consultarSessao() {
   const { status, dados } = await chamarApi("GET", "/api/sessao");
-  return status === 200 && dados ? dados.usuario : null;
+  if (status === 200 && dados) {
+    // Sempre booleano: um undefined num :disabled deixaria o botão desabilitado.
+    dados.usuario.apresentacao = dados.apresentacao === true;
+    return { usuario: dados.usuario, encerrada: false };
+  }
+  const encerrada =
+    status === 401 && Boolean(dados) && dados.detail === MENSAGEM_APRESENTACAO_ENCERRADA;
+  return { usuario: null, encerrada: encerrada };
+}
+
+async function obterUsuarioAtual() {
+  return (await consultarSessao()).usuario;
 }
 
 // Só navegação: a proteção de verdade está na API, que responde 401/403.
 async function exigirPerfil(perfis) {
-  const usuario = await obterUsuarioAtual();
+  const { usuario, encerrada } = await consultarSessao();
   if (!usuario) {
-    location.replace("/login");
+    // Na página que carrega não há rascunho a perder.
+    location.replace(encerrada ? "/apresentacao" : "/login");
     return null;
   }
   if (!perfis.includes(usuario.perfil)) {

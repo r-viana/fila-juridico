@@ -23,12 +23,15 @@
 
       <p class="quem suave">
         <span x-text="usuario ? usuario.nome : ''"></span><br>
-        <span x-text="usuario && usuario.area ? ROTULOS_AREA[usuario.area] : ''"></span><br>
-        <button type="button" class="link" @click="sair()">Sair</button>
+        <span x-text="usuario && usuario.area && !usuario.apresentacao ? ROTULOS_AREA[usuario.area] : ''"></span><br>
+        <button type="button" class="link" x-show="!(usuario && usuario.apresentacao)" @click="sair()">Sair</button>
       </p>
     </nav>
 
     <main class="conteudo">
+      <p class="aviso encerrada" role="alert" x-show="apresentacaoEncerrada">
+        Apresentação encerrada. Leia o QR de novo.
+      </p>
       <div class="aviso novidades" role="status" x-show="pedidosComRascunhoParado.length > 0">
         <template x-for="id in pedidosComRascunhoParado" :key="id">
           <div>
@@ -76,6 +79,7 @@
                             x-text="'#' + pedido.id + ' ' + pedido.titulo"></button>
                     <div class="suave"
                          x-text="pedido.tipo_rotulo + '. ' + (ROTULOS_STATUS[pedido.status] || pedido.status) + '.'"></div>
+                    <div class="suave" x-show="textoQuemEnviou(pedido)" x-text="textoQuemEnviou(pedido)"></div>
                     <div x-show="pedido.novidade || pedido.prazo_curto">
                       <span class="marca novo" x-show="pedido.novidade">Novidade</span>
                       <span class="marca atraso" x-show="pedido.prazo_curto">Prazo curto solicitado</span>
@@ -127,6 +131,7 @@
             <div>
               <h1 x-text="'#' + pedido.id + ' ' + pedido.titulo"></h1>
               <p class="suave" x-text="resumoDoPedido(pedido)"></p>
+              <p class="suave" x-show="textoQuemEnviou(pedido)" x-text="textoQuemEnviou(pedido)"></p>
             </div>
             <p class="prazo-pedido">
               <strong x-text="'Prazo: ' + formatarData(pedido.data_limite)"></strong>
@@ -148,11 +153,13 @@
                 Sua resposta (mínimo de 10 caracteres)
                 <textarea x-model="estados[pedido.id].resposta" rows="4" maxlength="4000"></textarea>
               </label>
-              <label>
-                Anexo (opcional, até 4 MB)
-                <input type="file" :accept="regrasAnexo.extensoes.join(',')"
-                       @change="escolherArquivo(pedido.id, $event)">
-              </label>
+              <template x-if="!(usuario && usuario.apresentacao)">
+                <label>
+                  Anexo (opcional, até 4 MB)
+                  <input type="file" :accept="regrasAnexo.extensoes.join(',')"
+                         @change="escolherArquivo(pedido.id, $event)">
+                </label>
+              </template>
               <!-- O campo pode ter sido recriado vazio: este texto diz o que será enviado. -->
               <span class="ajuda" x-show="estados[pedido.id].arquivoInfo">
                 <span x-text="estados[pedido.id].arquivoInfo ? 'Será enviado: ' + estados[pedido.id].arquivoInfo.nome + ' (' + formatarTamanho(estados[pedido.id].arquivoInfo.tamanho) + ')' : ''"></span>

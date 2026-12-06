@@ -11,6 +11,7 @@ from app.servicos.usuarios import (
     ContaProtegida,
     DesativacaoPropriaConta,
     EmailJaCadastrado,
+    EmailReservado,
     UsuarioNaoEncontrado,
     criar_usuario,
     desativar_usuario,
@@ -39,6 +40,10 @@ def criar(
     resposta.headers["Cache-Control"] = "no-store"
     try:
         usuario, senha_temporaria = criar_usuario(sessao, dados)
+    except EmailReservado:
+        raise HTTPException(
+            status_code=409, detail="Este e-mail é reservado para a apresentação."
+        ) from None
     except EmailJaCadastrado:
         raise HTTPException(status_code=409, detail="Já existe um usuário com este e-mail.") from None
     return RespostaUsuarioCriado(

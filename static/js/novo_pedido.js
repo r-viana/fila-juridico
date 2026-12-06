@@ -21,6 +21,10 @@ function paginaNovoPedido() {
     dataLimite: "",
     justificativa: "",
     arquivoInfo: null,
+    // Só na conta da apresentação. Sobrevivem à troca de tipo.
+    nomeInformado: "",
+    empresaInformada: "",
+    apresentacaoEncerrada: false,
 
     erros: {},
     erroGeral: "",
@@ -34,7 +38,7 @@ function paginaNovoPedido() {
       const { status, dados } = await chamarApi("GET", "/api/tipos-demanda");
       this.carregando = false;
       if (status === 401) {
-        location.replace("/login");
+        this.tratarSemSessao();
         return;
       }
       if (status !== 200 || !dados || !Array.isArray(dados.tipos)) {
@@ -46,6 +50,16 @@ function paginaNovoPedido() {
       this.faixas = dados.faixas_valor;
       this.tipos = dados.tipos;
       this.regrasAnexo = dados.anexo;
+    },
+
+    // Na conta da apresentação o formulário fica na tela, com o que foi digitado.
+    tratarSemSessao() {
+      if (this.usuario.apresentacao) {
+        this.apresentacaoEncerrada = true;
+        this.erroGeral = MENSAGEM_APRESENTACAO_ENCERRADA;
+        return;
+      }
+      location.replace("/login");
     },
 
     get tipo() {
@@ -77,6 +91,14 @@ function paginaNovoPedido() {
       const lista = [];
       if (!this.tipo) {
         return lista;
+      }
+      if (this.usuario && this.usuario.apresentacao) {
+        if (this.nomeInformado.trim().length < 2) {
+          lista.push("Seu nome");
+        }
+        if (this.empresaInformada.trim().length < 2) {
+          lista.push("Empresa");
+        }
       }
       if (this.titulo.trim() === "") {
         lista.push("Resumo do pedido");
@@ -178,7 +200,7 @@ function paginaNovoPedido() {
       for (const item of this.tipo.checklist) {
         checklist[item.codigo] = this.checklist[item.codigo] === true;
       }
-      return {
+      const corpo = {
         tipo: this.tipo.codigo,
         titulo: this.titulo.trim(),
         dados: dados,
@@ -187,6 +209,12 @@ function paginaNovoPedido() {
         data_limite: this.dataLimite !== "" ? this.dataLimite : null,
         justificativa_prazo_curto: this.prazoCurto ? this.justificativa : null,
       };
+      // Fora da apresentação o servidor recusa estes campos: nem vão no envio.
+      if (this.usuario.apresentacao) {
+        corpo.nome_informado = this.nomeInformado.trim();
+        corpo.empresa_informada = this.empresaInformada.trim();
+      }
+      return corpo;
     },
 
     async enviar() {
@@ -213,7 +241,12 @@ function paginaNovoPedido() {
         return;
       }
       if (status === 401) {
-        location.replace("/login");
+        this.tratarSemSessao();
+        return;
+      }
+      // Limite de pedidos da apresentação.
+      if (status === 409 && dados && typeof dados.detail === "string") {
+        this.erroGeral = dados.detail;
         return;
       }
       if (status === 422 && dados && dados.detail && typeof dados.detail === "object" && !Array.isArray(dados.detail)) {

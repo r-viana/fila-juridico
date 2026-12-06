@@ -2,6 +2,11 @@ function novoFormularioUsuario() {
   return { nome: "", email: "", perfil: "", area: "" };
 }
 
+// O navegador reaproveita, no mesmo documento, uma imagem já carregada do mesmo endereço
+// (mesmo com no-store), e o src do QR é fixo: o código de uma rodada nova só aparece
+// depois de recarregar a página.
+let qrJaExibido = false;
+
 const MENSAGEM_RESTAURACAO_INCERTA =
   "Não foi possível confirmar. Recarregue a página antes de tentar de novo.";
 
@@ -39,6 +44,11 @@ function paginaAdmin() {
     erroRestaurar: "",
     resumoRestauracao: [],
     secao: "usuarios",
+    // null até a primeira resposta; só o administrador do sistema a consulta.
+    apresentacao: null,
+    limitePedidos: 30,
+    alterandoApresentacao: false,
+    erroApresentacao: "",
 
     lerRota() {
       this.secao = location.hash === "#demonstracao" ? "demonstracao" : "usuarios";
@@ -64,9 +74,64 @@ function paginaAdmin() {
       }
       if (status === 200 && dados) {
         this.podeRestaurar = dados.pode_restaurar === true;
+        if (this.podeRestaurar) {
+          await this.carregarApresentacao();
+        }
         return;
       }
       this.erroRestaurar = "Não foi possível verificar a opção de restaurar. Recarregue a página.";
+    },
+
+    async carregarApresentacao() {
+      const { status, dados } = await chamarApi("GET", "/api/apresentacao");
+      this.aplicarApresentacao(status, dados, "Não foi possível consultar a apresentação.");
+    },
+
+    aplicarApresentacao(status, dados, mensagemDeFalha) {
+      if (status === 401) {
+        location.replace("/login");
+        return;
+      }
+      if (status === 200 && dados) {
+        qrJaExibido = qrJaExibido || dados.ligada === true;
+        this.apresentacao = dados;
+        this.limitePedidos = dados.limite_pedidos;
+        this.erroApresentacao = "";
+        return;
+      }
+      this.erroApresentacao =
+        dados && typeof dados.detail === "string" ? dados.detail : mensagemDeFalha;
+    },
+
+    async alterarApresentacao(acao, corpo) {
+      if (this.alterandoApresentacao) {
+        return;
+      }
+      this.alterandoApresentacao = true;
+      this.erroApresentacao = "";
+      const { status, dados } = await chamarApi("POST", "/api/apresentacao/" + acao, corpo);
+      this.alterandoApresentacao = false;
+      // Sem isto, a tela projetaria o QR da rodada anterior, que já não vale.
+      if (acao === "ligar" && status === 200 && qrJaExibido) {
+        location.reload();
+        return;
+      }
+      if (status === 422) {
+        this.erroApresentacao = "O limite de pedidos deve ser um número inteiro de 1 a 200.";
+        return;
+      }
+      this.aplicarApresentacao(status, dados, "Não foi possível confirmar. Recarregue a página.");
+    },
+
+    ligarApresentacao() {
+      return this.alterarApresentacao("ligar", { limite_pedidos: Number(this.limitePedidos) });
+    },
+
+    desligarApresentacao() {
+      if (!confirm("Desligar a apresentação? Quem entrou pelo QR perde o acesso na hora.")) {
+        return;
+      }
+      return this.alterarApresentacao("desligar");
     },
 
     async restaurar() {
@@ -87,7 +152,8 @@ function paginaAdmin() {
         this.resumoRestauracao = resumirRestauracao(dados);
         // A senha mostrada pode ser de um usuário que acabou de ser apagado.
         this.senhaCriada = null;
-        await this.carregar();
+        // O restaurar desliga a apresentação.
+        await Promise.all([this.carregar(), this.carregarApresentacao()]);
         return;
       }
       if (status === 401) {

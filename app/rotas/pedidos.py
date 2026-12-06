@@ -12,9 +12,11 @@ from app.rotas.dependencias import (
     Identificador,
     exigir_perfil,
     exigir_solicitante,
+    obter_geracao_sessao,
     verificar_cabecalho_app,
 )
 from app.servicos import datas, validacao_arquivo
+from app.servicos.apresentacao import LimiteDePedidosDaApresentacao, eh_conta_apresentacao
 from app.servicos.armazenamento import Armazenamento, ErroArmazenamento, obter_armazenamento
 from app.servicos.pedidos import (
     CotaArmazenamentoAtingida,
@@ -33,6 +35,7 @@ MENSAGEM_PEDIDO_INVALIDO = "Confira os campos destacados."
 MENSAGEM_COTA_ATINGIDA = "Limite de armazenamento da demonstração atingido."
 MENSAGEM_FALHA_ENVIO_ANEXO = "Não foi possível enviar o anexo agora. Tente novamente em instantes."
 MENSAGEM_PEDIDO_NAO_ENCONTRADO = "Pedido não encontrado."
+MENSAGEM_LIMITE_PEDIDOS_APRESENTACAO = "Esta apresentação chegou ao limite de pedidos."
 
 LIMITES_FORMULARIO_COM_ANEXO = {
     "max_files": 1,
@@ -53,9 +56,11 @@ def ler_arquivo_enviado(arquivo: UploadFile | None) -> ArquivoRecebido | None:
 
 @roteador.get("/tipos-demanda", response_model=RespostaTiposDemanda)
 def listar_tipos_demanda(
-    _usuario: Annotated[Usuario, Depends(exigir_perfil("solicitante", "juridico"))],
+    usuario: Annotated[Usuario, Depends(exigir_perfil("solicitante", "juridico"))],
 ) -> RespostaTiposDemanda:
-    return montar_tipos_publicos(datas.data_local(datas.agora_utc()))
+    return montar_tipos_publicos(
+        datas.data_local(datas.agora_utc()), sem_anexo=eh_conta_apresentacao(usuario)
+    )
 
 
 # Limites declarados na própria rota: o Starlette lê o corpo inteiro antes das
@@ -73,6 +78,7 @@ def abrir_pedido(
     _cabecalho: Annotated[None, Depends(verificar_cabecalho_app)],
     sessao: Annotated[Session, Depends(obter_sessao)],
     armazenamento: Annotated[Armazenamento, Depends(obter_armazenamento)],
+    geracao: Annotated[int | None, Depends(obter_geracao_sessao)],
     pedido: Annotated[str, Form()],
     arquivo: Annotated[UploadFile | None, File()] = None,
 ) -> PedidoDetalhe:
@@ -86,7 +92,11 @@ def abrir_pedido(
     arquivo_recebido = ler_arquivo_enviado(arquivo)
 
     try:
-        novo_pedido = criar_pedido(sessao, solicitante, entrada, arquivo_recebido, armazenamento)
+        novo_pedido = criar_pedido(
+            sessao, solicitante, entrada, arquivo_recebido, armazenamento, geracao=geracao
+        )
+    except LimiteDePedidosDaApresentacao:
+        raise HTTPException(status_code=409, detail=MENSAGEM_LIMITE_PEDIDOS_APRESENTACAO) from None
     except PedidoInvalido as erro:
         raise HTTPException(
             status_code=422,
@@ -109,7 +119,7 @@ def listar_meus_pedidos(
     resposta.headers["Cache-Control"] = "no-store"
     return [
         detalhar_pedido(pedido, solicitante)
-        for pedido in listar_pedidos_do_solicitante(sessao, solicitante.id)
+        for pedido in listar_pedidos_do_solicitante(sessao, solicitante)
     ]
 
 

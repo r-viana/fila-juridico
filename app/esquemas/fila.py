@@ -13,6 +13,7 @@ class CartaoFila(BaseModel):
     status: StatusPedido
     solicitante_nome: str
     solicitante_area: str | None
+    solicitante_empresa: str | None
     responsavel_nome: str | None
     sou_responsavel: bool
     data_limite: date

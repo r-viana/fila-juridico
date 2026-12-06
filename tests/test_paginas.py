@@ -45,7 +45,14 @@ def test_front_nao_depende_do_google_fonts():
 
 
 def test_paginas_do_bloco_devolvem_html(cliente):
-    for caminho in ("/login", "/admin", "/juridico", "/solicitante", "/solicitante/novo"):
+    for caminho in (
+        "/login",
+        "/admin",
+        "/juridico",
+        "/solicitante",
+        "/solicitante/novo",
+        "/apresentacao",
+    ):
         resposta = cliente.get(caminho)
 
         assert resposta.status_code == 200, caminho
@@ -60,6 +67,7 @@ def test_scripts_das_paginas_sao_servidos(cliente):
         "/static/js/meus_pedidos.js",
         "/static/js/novo_pedido.js",
         "/static/js/juridico.js",
+        "/static/js/apresentacao.js",
     ):
         assert cliente.get(caminho).status_code == 200, caminho
 
@@ -91,6 +99,8 @@ def test_front_nao_insere_html_vindo_do_servidor():
         "js/meus_pedidos.js",
         "js/novo_pedido.js",
         "js/juridico.js",
+        "apresentacao.html",
+        "js/apresentacao.js",
     } <= lidos
 
 

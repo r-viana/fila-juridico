@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apresentação - Demandas ao Jurídico</title>
+  <link rel="stylesheet" href="/static/estilo.css">
+  <script defer src="/static/js/sessao.js"></script>
+  <script defer src="/static/js/apresentacao.js"></script>
+  <script defer src="/static/vendor/alpine.min.js"></script>
+</head>
+<body x-data="paginaApresentacao()">
+  <main class="simples">
+    <h1>Demandas ao Jurídico</h1>
+    <h2 class="bloco">Apresentação ao vivo</h2>
+
+    <p x-show="situacao === 'entrando'">Entrando...</p>
+
+    <div x-show="situacao === 'confirmar'" x-cloak>
+      <p class="aviso">
+        Este navegador está logado em outra conta. Entrar na apresentação encerra essa sessão.
+      </p>
+      <div class="barra-acoes">
+        <button type="button" class="principal" @click="entrar(true)">Entrar na apresentação</button>
+        <button type="button" @click="continuarNaConta()">Continuar na conta atual</button>
+      </div>
+    </div>
+
+    <p class="aviso" role="alert" x-show="mensagem" x-text="mensagem" x-cloak></p>
+
+    <button type="button" class="principal" x-show="situacao === 'falha'" x-cloak
+            @click="entrar(false)">Tentar de novo</button>
+
+    <p x-show="mensagem" x-cloak><a href="/login">Entrar com outra conta</a></p>
+  </main>
+</body>
+</html>

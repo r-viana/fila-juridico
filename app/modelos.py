@@ -71,6 +71,29 @@ class Usuario(Base):
 TipoJson = JSONB().with_variant(JSON(), "sqlite")
 
 
+class Apresentacao(Base):
+    """Estado da demonstração ao vivo. Uma única linha (id=1), inserida pela migração.
+
+    A linha é também a trava das escritas da conta da apresentação: quem for travar
+    `apresentacao` e `pedidos` trava `apresentacao` primeiro, como o restaurar.
+    """
+
+    __tablename__ = "apresentacao"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="linha_unica"),
+        CheckConstraint("limite_pedidos BETWEEN 1 AND 200", name="limite_pedidos_valido"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    ligada: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    codigo: Mapped[str | None] = mapped_column(String(64))
+    # Sobe a cada rodada: o cookie da conta só vale na geração em que foi emitido.
+    geracao: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    limite_pedidos: Mapped[int] = mapped_column(Integer, server_default=text("30"))
+    # Início da rodada atual: delimita a contagem dos limites e o que a conta enxerga.
+    ligada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Pedido(Base):
     __tablename__ = "pedidos"
     # Sem CHECK em `tipo`: tipo de demanda é configuração (app/tipos_demanda.py).
@@ -111,6 +134,9 @@ class Pedido(Base):
     # Maior id de evento que o solicitante já viu; nulo = nenhum. Sem chave estrangeira: é
     # só uma marca de leitura, e uma FK criaria um ciclo entre pedidos e eventos.
     ultimo_evento_visto_id: Mapped[int | None] = mapped_column(Integer)
+    # Quem participou da demonstração ao vivo (a conta é compartilhada). Nulos nos demais.
+    nome_informado: Mapped[str | None] = mapped_column(String(60))
+    empresa_informada: Mapped[str | None] = mapped_column(String(60))
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -6,10 +6,15 @@ from sqlalchemy.orm import Session
 
 from app.esquemas.usuarios import DadosNovoUsuario
 from app.modelos import Usuario
+from app.servicos.apresentacao import EMAIL_CONTA_APRESENTACAO
 from app.servicos.senhas import gerar_hash_senha, gerar_senha_temporaria
 
 
 class EmailJaCadastrado(Exception):
+    pass
+
+
+class EmailReservado(Exception):
     pass
 
 
@@ -25,11 +30,8 @@ class DesativacaoPropriaConta(Exception):
     pass
 
 
-def buscar_usuario_ativo(sessao: Session, usuario_id: int) -> Usuario | None:
-    usuario = sessao.get(Usuario, usuario_id)
-    if usuario is None or not usuario.ativo:
-        return None
-    return usuario
+def buscar_usuario(sessao: Session, usuario_id: int) -> Usuario | None:
+    return sessao.get(Usuario, usuario_id)
 
 
 def listar_usuarios(sessao: Session) -> list[Usuario]:
@@ -38,6 +40,9 @@ def listar_usuarios(sessao: Session) -> list[Usuario]:
 
 
 def criar_usuario(sessao: Session, dados: DadosNovoUsuario) -> tuple[Usuario, str]:
+    # A conta da demonstração ao vivo é identificada pelo e-mail: ninguém mais pode usá-lo.
+    if dados.email == EMAIL_CONTA_APRESENTACAO:
+        raise EmailReservado()
     # A busca não filtra por `ativo`: o e-mail de um usuário desativado continua ocupado.
     if sessao.scalar(select(Usuario.id).where(Usuario.email == dados.email)) is not None:
         raise EmailJaCadastrado()

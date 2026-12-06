@@ -11,6 +11,9 @@ ROTAS_PUBLICAS = {
     ("POST", "/api/sessao"),
     ("DELETE", "/api/sessao"),
     ("GET", "/api/contas-demonstracao"),
+    # Entrada sem senha da demonstração ao vivo: protegida pelo código do QR, fechada com a
+    # apresentação desligada (test_rotas_apresentacao.py).
+    ("POST", "/api/apresentacao/entrar"),
 }
 
 

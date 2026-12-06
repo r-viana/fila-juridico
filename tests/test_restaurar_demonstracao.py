@@ -19,7 +19,13 @@ from app.servicos.dados_exemplo import (
 from app.servicos.pdf_exemplo import gerar_pdf_exemplo
 from app.servicos.pedidos_exemplo import EXEMPLOS, TITULO_COM_ANEXO, criar_pedidos_exemplo
 from app.servicos.senhas import verificar_senha
-from conftest import AGORA_FIXO, entrar, enviar_pedido, montar_pedido_valido
+from conftest import (
+    AGORA_FIXO,
+    entrar,
+    enviar_pedido,
+    montar_pedido_valido,
+    semear_apresentacao,
+)
 
 # cliente_com_banco e armazenamento_falso em todos: nenhum teste deste arquivo pode
 # alcançar o banco ou o armazenamento reais.
@@ -41,6 +47,7 @@ def motor_teste():
         conexao.execute("PRAGMA foreign_keys=ON")
 
     Base.metadata.create_all(motor)
+    semear_apresentacao(motor)
     yield motor
     motor.dispose()
 
@@ -405,7 +412,7 @@ def test_comandos_de_trava_no_postgresql():
     assert comandos == (
         "SET LOCAL lock_timeout = '5s'",
         "SET LOCAL idle_in_transaction_session_timeout = '30s'",
-        "LOCK TABLE pedidos, eventos, anexos, usuarios IN EXCLUSIVE MODE",
+        "LOCK TABLE apresentacao, pedidos, eventos, anexos, usuarios IN EXCLUSIVE MODE",
     )
 
 

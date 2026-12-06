@@ -3,11 +3,14 @@
 STATUS_ABERTOS: tuple[str, ...] = ("recebida", "em_analise", "aguardando_solicitante")
 
 
-def acoes_permitidas(status: str, perfil: str, eh_responsavel: bool) -> tuple[str, ...]:
+def acoes_permitidas(
+    status: str, perfil: str, eh_responsavel: bool, *, eh_apresentacao: bool = False
+) -> tuple[str, ...]:
     """Ações que o usuário pode fazer agora.
 
     Para o perfil solicitante, quem chama já garantiu que o pedido é dele: o filtro por
     dono é feito na própria consulta. Concluída e cancelada são finais, sem reabertura.
+    A conta da demonstração ao vivo é um solicitante que não cancela.
     """
     if status not in STATUS_ABERTOS:
         return ()
@@ -25,5 +28,7 @@ def acoes_permitidas(status: str, perfil: str, eh_responsavel: bool) -> tuple[st
     elif perfil == "solicitante":
         if status == "aguardando_solicitante":
             acoes.append("responder")
-        acoes.extend(("cancelar", "comentar"))
+        if not eh_apresentacao:
+            acoes.append("cancelar")
+        acoes.append("comentar")
     return tuple(acoes)

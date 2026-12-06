@@ -19,7 +19,7 @@ from app.esquemas.pedidos import (
     TipoDemandaPublico,
 )
 from app.modelos import Anexo, Evento, Pedido, Usuario
-from app.servicos import datas, validacao_arquivo
+from app.servicos import apresentacao, datas, validacao_arquivo
 from app.servicos.armazenamento import Armazenamento
 from app.servicos.fluxo import STATUS_ABERTOS, acoes_permitidas
 # CotaArmazenamentoAtingida continua importável deste módulo.
@@ -28,6 +28,7 @@ from app.servicos.validacao_pedido import (
     PRAZO_MAXIMO_DIAS,
     ArquivoRecebido,
     PedidoValidado,
+    tipo_exige_anexo,
     validar_novo_pedido,
 )
 from app.tipos_demanda import (
@@ -67,6 +68,8 @@ def _montar_pedido(
         data_limite_solicitada=validado.data_limite_solicitada,
         justificativa_prazo_curto=validado.justificativa_prazo_curto,
         data_limite=validado.data_limite,
+        nome_informado=validado.nome_informado,
+        empresa_informada=validado.empresa_informada,
         criado_em=agora,
     )
     evento = Evento(
@@ -99,10 +102,19 @@ def criar_pedido(
     entrada: DadosNovoPedido,
     arquivo: ArquivoRecebido | None,
     armazenamento: Armazenamento,
+    *,
+    geracao: int | None = None,
 ) -> Pedido:
-    agora = datas.agora_utc()
-    validado = validar_novo_pedido(entrada, datas.data_local(agora), arquivo)
     solicitante_id = solicitante.id
+    da_apresentacao = apresentacao.eh_conta_apresentacao(solicitante)
+    if da_apresentacao:
+        # Antes de qualquer escrita em pedidos; o relógio só é lido depois desta trava.
+        rodada = apresentacao.travar_rodada(sessao, geracao)
+        apresentacao.conferir_limite_de_pedidos(sessao, rodada, solicitante_id)
+    agora = datas.agora_utc()
+    validado = validar_novo_pedido(
+        entrada, datas.data_local(agora), arquivo, da_apresentacao=da_apresentacao
+    )
 
     if validado.anexo is None:
         # Sem objeto no Storage: uma falha no commit só sobe.
@@ -120,10 +132,10 @@ def criar_pedido(
     return gravar_com_anexo(sessao, validado.anexo, armazenamento, preparar)
 
 
-def listar_pedidos_do_solicitante(sessao: Session, solicitante_id: int) -> list[Pedido]:
+def listar_pedidos_do_solicitante(sessao: Session, solicitante: Usuario) -> list[Pedido]:
     consulta = (
         select(Pedido)
-        .where(Pedido.solicitante_id == solicitante_id)
+        .where(Pedido.solicitante_id == solicitante.id)
         .order_by(Pedido.criado_em.desc(), Pedido.id.desc())
         .options(
             selectinload(Pedido.solicitante),
@@ -132,6 +144,8 @@ def listar_pedidos_do_solicitante(sessao: Session, solicitante_id: int) -> list[
             selectinload(Pedido.anexos),
         )
     )
+    if apresentacao.eh_conta_apresentacao(solicitante):
+        consulta = apresentacao.filtrar_rodada_atual(consulta)
     return list(sessao.scalars(consulta))
 
 
@@ -193,6 +207,21 @@ def montar_ajuste(pedido: Pedido) -> AjustePublico | None:
     return None
 
 
+def nome_solicitante(pedido: Pedido) -> str:
+    # Na demonstração ao vivo a conta é compartilhada: vale o nome informado no pedido.
+    return pedido.nome_informado or pedido.solicitante.nome
+
+
+def area_solicitante(pedido: Pedido) -> str | None:
+    return None if pedido.nome_informado else pedido.solicitante.area
+
+
+def _nome_autor(pedido: Pedido, evento: Evento) -> str:
+    if evento.autor_id == pedido.solicitante_id:
+        return nome_solicitante(pedido)
+    return evento.autor.nome
+
+
 def _tem_novidade(pedido: Pedido, quem_ve: Usuario) -> bool:
     if pedido.solicitante_id != quem_ve.id:
         return False
@@ -215,11 +244,17 @@ def detalhar_pedido(pedido: Pedido, quem_ve: Usuario) -> PedidoDetalhe:
         justificativa_prazo_curto=pedido.justificativa_prazo_curto,
         faixa_valor_rotulo=obter_rotulo_faixa_valor(pedido.faixa_valor),
         responsavel_nome=pedido.responsavel.nome if pedido.responsavel is not None else None,
-        solicitante_nome=pedido.solicitante.nome,
-        solicitante_area=pedido.solicitante.area,
+        solicitante_nome=nome_solicitante(pedido),
+        solicitante_area=area_solicitante(pedido),
+        solicitante_empresa=pedido.empresa_informada,
         ajuste=montar_ajuste(pedido),
         acoes=list(
-            acoes_permitidas(pedido.status, quem_ve.perfil, pedido.responsavel_id == quem_ve.id)
+            acoes_permitidas(
+                pedido.status,
+                quem_ve.perfil,
+                pedido.responsavel_id == quem_ve.id,
+                eh_apresentacao=apresentacao.eh_conta_apresentacao(quem_ve),
+            )
         ),
         acao_necessaria=_acao_necessaria(pedido),
         respostas=_montar_respostas(pedido),
@@ -230,7 +265,7 @@ def detalhar_pedido(pedido: Pedido, quem_ve: Usuario) -> PedidoDetalhe:
                 status_novo=evento.status_novo,
                 mensagem=evento.mensagem,
                 ajuste_novo=evento.ajuste_novo,
-                autor_nome=evento.autor.nome,
+                autor_nome=_nome_autor(pedido, evento),
                 criado_em=evento.criado_em,
             )
             for evento in pedido.eventos
@@ -250,13 +285,22 @@ def detalhar_pedido(pedido: Pedido, quem_ve: Usuario) -> PedidoDetalhe:
 
 
 def marcar_visto(
-    sessao: Session, solicitante_id: int, pedido_id: int, ultimo_evento_id: int
+    sessao: Session,
+    solicitante: Usuario,
+    pedido_id: int,
+    ultimo_evento_id: int,
+    *,
+    geracao: int | None = None,
 ) -> None:
     """Grava max(atual, min(enviado, último do pedido)) em um único UPDATE.
 
     Assim a marca nunca anda para trás (aba atrasada) nem passa do que existe, e não há
     leitura separada da escrita. CASE no lugar de greatest/least, que o SQLite não tem.
     """
+    solicitante_id = solicitante.id
+    da_apresentacao = apresentacao.eh_conta_apresentacao(solicitante)
+    if da_apresentacao:
+        apresentacao.travar_rodada(sessao, geracao)
     ultimo = (
         select(func.coalesce(func.max(Evento.id), 0))
         .where(Evento.pedido_id == Pedido.id)
@@ -270,13 +314,18 @@ def marcar_visto(
         .where(Pedido.id == pedido_id, Pedido.solicitante_id == solicitante_id)
         .values(ultimo_evento_visto_id=case((atual > limite, atual), else_=limite))
     )
+    if da_apresentacao:
+        comando = apresentacao.filtrar_rodada_atual(comando)
     resultado = sessao.execute(comando, execution_options={"synchronize_session": False})
     if resultado.rowcount == 0:
         raise PedidoNaoEncontrado()
     sessao.commit()
 
 
-def montar_tipos_publicos(hoje: date) -> RespostaTiposDemanda:
+def montar_tipos_publicos(hoje: date, *, sem_anexo: bool = False) -> RespostaTiposDemanda:
+    """Com sem_anexo (demonstração ao vivo), somem os tipos que exigem arquivo e os campos
+    de arquivo opcionais dos demais.
+    """
     return RespostaTiposDemanda(
         hoje=hoje,
         data_limite_maxima=hoje + timedelta(days=PRAZO_MAXIMO_DIAS),
@@ -306,6 +355,7 @@ def montar_tipos_publicos(hoje: date) -> RespostaTiposDemanda:
                         ],
                     )
                     for campo in tipo.campos
+                    if not (sem_anexo and campo.tipo == "arquivo")
                 ],
                 checklist=[
                     ItemChecklistPublico(codigo=item.codigo, texto=item.texto)
@@ -313,6 +363,7 @@ def montar_tipos_publicos(hoje: date) -> RespostaTiposDemanda:
                 ],
             )
             for tipo in TIPOS_DEMANDA
+            if not (sem_anexo and tipo_exige_anexo(tipo))
         ],
         anexo=RegrasAnexoPublicas(
             limite_bytes=validacao_arquivo.LIMITE_BYTES_ANEXO,
@@ -328,6 +379,8 @@ def buscar_anexo_permitido(sessao: Session, anexo_id: int, usuario: Usuario) -> 
         consulta = consulta.join(Pedido, Anexo.pedido_id == Pedido.id).where(
             Pedido.solicitante_id == usuario.id
         )
+        if apresentacao.eh_conta_apresentacao(usuario):
+            consulta = apresentacao.filtrar_rodada_atual(consulta)
     elif usuario.perfil != "juridico":
         raise AnexoNaoEncontrado()
     anexo = sessao.scalar(consulta)
@@ -342,6 +395,7 @@ def buscar_pedido(
     *,
     solicitante_id: int | None = None,
     com_trava: bool = False,
+    da_apresentacao: bool = False,
 ) -> Pedido:
     """Com solicitante_id, só alcança pedidos dele (filtro na própria consulta).
 
@@ -351,6 +405,8 @@ def buscar_pedido(
     consulta = select(Pedido).where(Pedido.id == pedido_id)
     if solicitante_id is not None:
         consulta = consulta.where(Pedido.solicitante_id == solicitante_id)
+    if da_apresentacao:
+        consulta = apresentacao.filtrar_rodada_atual(consulta)
     if com_trava:
         # As coleções já vêm carregadas: acrescentar evento e anexo depois não dispara
         # consulta nem autoflush no meio da escrita.
@@ -369,7 +425,13 @@ def buscar_pedido_permitido(
     sessao: Session, pedido_id: int, usuario: Usuario, *, com_trava: bool = False
 ) -> Pedido:
     if usuario.perfil == "solicitante":
-        return buscar_pedido(sessao, pedido_id, solicitante_id=usuario.id, com_trava=com_trava)
+        return buscar_pedido(
+            sessao,
+            pedido_id,
+            solicitante_id=usuario.id,
+            com_trava=com_trava,
+            da_apresentacao=apresentacao.eh_conta_apresentacao(usuario),
+        )
     if usuario.perfil == "juridico":
         return buscar_pedido(sessao, pedido_id, com_trava=com_trava)
     raise PedidoNaoEncontrado()

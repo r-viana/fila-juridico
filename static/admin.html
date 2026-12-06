@@ -111,7 +111,8 @@
         <p x-show="podeRestaurar === false">Disponível apenas para o administrador do sistema.</p>
         <form class="formulario" x-show="podeRestaurar === true" @submit.prevent="restaurar()">
           <p class="aviso">
-            Apaga todos os pedidos, anexos e usuários criados. Não há como desfazer.
+            Apaga todos os pedidos, anexos e usuários criados e desliga a apresentação ao vivo.
+            Não há como desfazer.
           </p>
           <label>
             Digite RESTAURAR para confirmar
@@ -120,6 +121,39 @@
           <button type="submit" class="botao-perigo" :disabled="restaurando || confirmacao !== 'RESTAURAR'"
             x-text="restaurando ? 'Restaurando...' : 'Restaurar a demonstração'"></button>
         </form>
+
+        <div x-show="podeRestaurar === true">
+          <h2 class="bloco">Apresentação ao vivo</h2>
+          <p class="erro" role="alert" x-show="erroApresentacao" x-text="erroApresentacao"></p>
+
+          <template x-if="apresentacao && !apresentacao.ligada">
+            <form class="formulario" @submit.prevent="ligarApresentacao()">
+              <p>
+                Desligada. Ao ligar, quem ler o QR code entra sem senha numa conta de solicitante,
+                que abre pedidos e comenta, sem anexos.
+              </p>
+              <label>
+                Limite de pedidos nesta rodada (1 a 200)
+                <input type="number" x-model="limitePedidos" min="1" max="200" step="1" required>
+              </label>
+              <button type="submit" class="principal" :disabled="alterandoApresentacao">Ligar</button>
+            </form>
+          </template>
+
+          <!-- x-if: o QR só existe na página enquanto ligada, e é pedido de novo a cada vez. -->
+          <template x-if="apresentacao && apresentacao.ligada">
+            <div class="formulario">
+              <p
+                x-text="'Ligada, com limite de ' + apresentacao.limite_pedidos + ' pedidos. Para mudar o limite, desligue e ligue de novo.'"></p>
+              <img class="qr" src="/api/apresentacao/qr.svg" alt="QR code para entrar na apresentação">
+              <p class="aviso">
+                Quem ler este QR entra sem senha. Desligue e restaure a demonstração ao terminar.
+              </p>
+              <button type="button" class="botao-perigo" :disabled="alterandoApresentacao"
+                      @click="desligarApresentacao()">Desligar</button>
+            </div>
+          </template>
+        </div>
       </section>
     </main>
   </div>

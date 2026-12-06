@@ -68,3 +68,11 @@ def test_acoes_permitidas(status, perfil, eh_responsavel, esperadas):
 
     assert len(acoes) == len(set(acoes))
     assert set(acoes) == esperadas
+
+
+@pytest.mark.parametrize(("status", "perfil", "eh_responsavel", "esperadas"), TABELA)
+def test_conta_da_apresentacao_so_perde_o_cancelar(status, perfil, eh_responsavel, esperadas):
+    acoes = acoes_permitidas(status, perfil, eh_responsavel, eh_apresentacao=True)
+
+    removidas = {"cancelar"} if perfil == "solicitante" else set()
+    assert set(acoes) == esperadas - removidas

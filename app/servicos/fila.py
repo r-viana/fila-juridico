@@ -7,7 +7,7 @@ from app.esquemas.fila import CartaoFila, ContadoresFila, RespostaFila, SecaoFil
 from app.modelos import Evento, Pedido, Usuario
 from app.servicos import datas, prioridade
 from app.servicos.fluxo import STATUS_ABERTOS
-from app.servicos.pedidos import montar_ajuste
+from app.servicos.pedidos import area_solicitante, montar_ajuste, nome_solicitante
 from app.tipos_demanda import obter_rotulo_faixa_valor, obter_tipo
 
 
@@ -54,8 +54,9 @@ def _montar_cartao(pedido: Pedido, avaliacao: prioridade.Avaliacao, usuario_id: 
         titulo=pedido.titulo,
         tipo_rotulo=tipo.rotulo if tipo is not None else pedido.tipo,
         status=pedido.status,
-        solicitante_nome=pedido.solicitante.nome,
-        solicitante_area=pedido.solicitante.area,
+        solicitante_nome=nome_solicitante(pedido),
+        solicitante_area=area_solicitante(pedido),
+        solicitante_empresa=pedido.empresa_informada,
         responsavel_nome=pedido.responsavel.nome if pedido.responsavel is not None else None,
         sou_responsavel=pedido.responsavel_id == usuario_id,
         data_limite=pedido.data_limite,

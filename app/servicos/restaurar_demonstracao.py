@@ -3,6 +3,9 @@
 Única exceção à regra de eventos append-only. O banco muda em uma só transação; o
 armazenamento, que não participa dela, só tem objetos antigos removidos depois do commit.
 
+A demonstração ao vivo é desligada na mesma transação: a conta é desativada e a geração
+sobe, o que corta as sessões dela.
+
 Concorrência aceita, sem tratamento especial:
 - resposta a complemento em andamento recebe 404, e a compensação dela remove o objeto;
 - pedido de conta de demonstração enviado durante o restaurar entra depois dele;
@@ -21,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.demonstracao import SENHA_DEMONSTRACAO
 from app.modelos import Anexo, Evento, Pedido, Usuario
+from app.servicos.apresentacao import desligar_na_restauracao
 from app.servicos.armazenamento import (
     Armazenamento,
     ArmazenamentoNaoConfigurado,
@@ -40,17 +44,18 @@ logger = logging.getLogger(__name__)
 ORCAMENTO_LIMPEZA_SEGUNDOS = 20
 FALHAS_SEGUIDAS_MAXIMAS = 3
 
-# lock_timeout vale para cada espera, ou seja, para cada uma das quatro tabelas: o pior
-# caso da trava é de cerca de 20 s.
-# A ordem das tabelas é a mesma em que as ações escrevem: pedidos primeiro (SELECT FOR
-# UPDATE ou INSERT) e usuarios por último (checagem de chave estrangeira). Travar usuarios
+# lock_timeout vale para cada espera, ou seja, para cada uma das cinco tabelas: o pior
+# caso da trava é de cerca de 25 s.
+# A ordem das tabelas é a mesma em que as ações escrevem: apresentacao (só nas escritas da
+# conta da demonstração ao vivo, sempre antes de tocar em pedidos), depois pedidos (SELECT
+# FOR UPDATE ou INSERT) e usuarios por último (checagem de chave estrangeira). Travar usuarios
 # antes daria deadlock: o restaurar esperaria por pedidos enquanto uma ação em andamento,
 # já com a trava em pedidos, esperaria por usuarios.
 # EXCLUSIVE deixa as leituras continuarem e faz as escritas esperarem.
 COMANDOS_TRAVA_POSTGRESQL = (
     "SET LOCAL lock_timeout = '5s'",
     "SET LOCAL idle_in_transaction_session_timeout = '30s'",
-    "LOCK TABLE pedidos, eventos, anexos, usuarios IN EXCLUSIVE MODE",
+    "LOCK TABLE apresentacao, pedidos, eventos, anexos, usuarios IN EXCLUSIVE MODE",
 )
 
 
@@ -166,6 +171,7 @@ def restaurar_demonstracao(
         usuarios_removidos = _apagar_em_lote(
             sessao, delete(Usuario).where(Usuario.protegido.is_(False))
         )
+        desligar_na_restauracao(sessao)
         # O administrador inicial não é tocado: as variáveis ADMIN_* não existem na Vercel.
         aplicar_contas_demonstracao(sessao, hash_senha)
         sessao.flush()

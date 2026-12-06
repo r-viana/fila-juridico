@@ -9,7 +9,7 @@ from app.servicos.validacao_arquivo import (
     ArquivoInvalido,
     validar_arquivo,
 )
-from app.tipos_demanda import CampoDemanda, obter_tipo
+from app.tipos_demanda import CampoDemanda, TipoDemanda, obter_tipo
 
 # Funções puras: sem banco, sem relógio e sem rede. "hoje" chega como parâmetro.
 
@@ -21,6 +21,9 @@ TAMANHO_MINIMO_TITULO = 5
 TAMANHO_MAXIMO_TITULO = 120
 TAMANHO_MINIMO_JUSTIFICATIVA = 10
 TAMANHO_MAXIMO_JUSTIFICATIVA = 1000
+# Nome e empresa informados na demonstração ao vivo.
+TAMANHO_MINIMO_IDENTIFICACAO = 2
+TAMANHO_MAXIMO_IDENTIFICACAO = 60
 
 # (mínimo, máximo) de caracteres por tipo de campo de texto.
 LIMITES_TEXTO: dict[str, tuple[int, int]] = {
@@ -58,6 +61,8 @@ class PedidoValidado:
     justificativa_prazo_curto: str | None
     data_limite: date
     anexo: AnexoValidado | None
+    nome_informado: str | None = None
+    empresa_informada: str | None = None
 
 
 def contem_substituto_isolado(texto: str) -> bool:
@@ -98,14 +103,53 @@ def _validar_valor_campo(campo: CampoDemanda, valor: str) -> tuple[str | None, s
     return None, "Campo inválido."
 
 
+def tipo_exige_anexo(tipo: TipoDemanda) -> bool:
+    campo = tipo.campo_arquivo
+    return campo is not None and campo.obrigatorio
+
+
+def _validar_identificacao(
+    entrada: DadosNovoPedido, da_apresentacao: bool, erros: dict[str, str]
+) -> dict[str, str]:
+    """Nome e empresa: obrigatórios na demonstração ao vivo e recusados fora dela."""
+    valores: dict[str, str] = {}
+    for chave in ("nome_informado", "empresa_informada"):
+        recebido = getattr(entrada, chave)
+        if not da_apresentacao:
+            if recebido is not None:
+                erros[chave] = "Este campo só existe na apresentação."
+            continue
+        valor = (recebido or "").strip()
+        if contem_caractere_nulo(valor) or contem_substituto_isolado(valor):
+            erros[chave] = MENSAGEM_CARACTERES_INVALIDOS
+        elif not TAMANHO_MINIMO_IDENTIFICACAO <= len(valor) <= TAMANHO_MAXIMO_IDENTIFICACAO:
+            erros[chave] = (
+                f"Escreva de {TAMANHO_MINIMO_IDENTIFICACAO} a "
+                f"{TAMANHO_MAXIMO_IDENTIFICACAO} caracteres."
+            )
+        else:
+            valores[chave] = valor
+    return valores
+
+
 def validar_novo_pedido(
-    entrada: DadosNovoPedido, hoje: date, arquivo: ArquivoRecebido | None
+    entrada: DadosNovoPedido,
+    hoje: date,
+    arquivo: ArquivoRecebido | None,
+    *,
+    da_apresentacao: bool = False,
 ) -> PedidoValidado:
     tipo = obter_tipo(entrada.tipo)
     if tipo is None:
         raise PedidoInvalido({"tipo": "Escolha um tipo de demanda válido."})
 
+    if da_apresentacao and tipo_exige_anexo(tipo):
+        raise PedidoInvalido(
+            {"tipo": "Este tipo exige anexo e não está disponível na apresentação."}
+        )
+
     erros: dict[str, str] = {}
+    identificacao = _validar_identificacao(entrada, da_apresentacao, erros)
 
     titulo = entrada.titulo.strip()
     if contem_caractere_nulo(titulo):
@@ -138,7 +182,10 @@ def validar_novo_pedido(
 
     anexo: AnexoValidado | None = None
     campo_arquivo = tipo.campo_arquivo
-    if campo_arquivo is None:
+    if da_apresentacao and arquivo is not None:
+        # Recusado antes de o conteúdo ser sequer examinado.
+        erros["arquivo"] = "A apresentação não aceita anexo."
+    elif campo_arquivo is None:
         if arquivo is not None:
             erros["arquivo"] = "Este tipo não aceita anexo."
     elif arquivo is None:
@@ -209,4 +256,5 @@ def validar_novo_pedido(
         justificativa_prazo_curto=justificativa,
         data_limite=data_solicitada if data_solicitada is not None else data_padrao,
         anexo=anexo,
+        **identificacao,
     )

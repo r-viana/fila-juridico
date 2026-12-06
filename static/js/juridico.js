@@ -294,7 +294,7 @@ function paginaJuridico() {
         "#" + cartao.id,
         cartao.titulo,
         cartao.solicitante_nome,
-        ROTULOS_AREA[cartao.solicitante_area] || "",
+        ROTULOS_AREA[cartao.solicitante_area] || cartao.solicitante_empresa || "",
         cartao.responsavel_nome || "",
       ].some((campo) => normalizarBusca(campo).includes(termo));
     },
@@ -380,7 +380,8 @@ function paginaJuridico() {
     },
 
     textoSolicitante(pedido) {
-      const area = ROTULOS_AREA[pedido.solicitante_area];
+      // Nos pedidos da apresentação, a empresa informada entra no lugar da área.
+      const area = ROTULOS_AREA[pedido.solicitante_area] || pedido.solicitante_empresa;
       return pedido.solicitante_nome + (area ? ", " + area : "");
     },
 

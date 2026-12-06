@@ -19,6 +19,12 @@ def pagina_login() -> FileResponse:
     return FileResponse(DIRETORIO_STATIC / "login.html")
 
 
+# Destino do QR. O código vai no fragmento, que o navegador não envia ao servidor.
+@roteador.get("/apresentacao", include_in_schema=False)
+def pagina_apresentacao() -> FileResponse:
+    return FileResponse(DIRETORIO_STATIC / "apresentacao.html")
+
+
 @roteador.get("/admin", include_in_schema=False)
 def pagina_admin() -> FileResponse:
     return FileResponse(DIRETORIO_STATIC / "admin.html")

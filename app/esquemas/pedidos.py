@@ -18,6 +18,9 @@ class DadosNovoPedido(BaseModel):
     faixa_valor: FaixaValor | None = None
     data_limite: date | None = None
     justificativa_prazo_curto: str | None = None
+    # Só na demonstração ao vivo: obrigatórios nela e recusados fora dela.
+    nome_informado: str | None = None
+    empresa_informada: str | None = None
 
 
 class OpcaoPublica(BaseModel):
@@ -114,6 +117,8 @@ class PedidoDetalhe(BaseModel):
     responsavel_nome: str | None
     solicitante_nome: str
     solicitante_area: str | None
+    # Pedido da demonstração ao vivo: a empresa informada entra no lugar da área.
+    solicitante_empresa: str | None
     ajuste: AjustePublico | None
     # Calculadas pela máquina de estados para quem está vendo; cada ação é validada de novo.
     acoes: list[str]

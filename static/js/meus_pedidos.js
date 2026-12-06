@@ -62,6 +62,8 @@ function paginaMeusPedidos() {
     usuario: null,
     pedidos: [],
     carregando: true,
+    // Só na conta da apresentação: a sessão acabou e a tela fica como está.
+    apresentacaoEncerrada: false,
     // Verdadeiro depois da primeira lista recebida.
     carregado: false,
     // id do pedido aberto que acabou de mudar -> número da marca (some em 60 s).
@@ -197,15 +199,21 @@ function paginaMeusPedidos() {
         return;
       }
       if (status === 401) {
-        this.irParaLogin();
+        this.tratarSemSessao();
         return;
       }
       aplicarSemMoverTela(this, () => this.aplicarLista(status, dados));
     },
 
-    irParaLogin() {
+    // Na conta da apresentação não há para onde redirecionar, e sair da tela apagaria o
+    // que a pessoa digitou: para de consultar e avisa.
+    tratarSemSessao() {
       encerrada = true;
       clearTimeout(temporizador);
+      if (this.usuario.apresentacao) {
+        this.apresentacaoEncerrada = true;
+        return;
+      }
       location.replace("/login");
     },
 
@@ -275,7 +283,7 @@ function paginaMeusPedidos() {
       const corpo = { ultimo_evento_id: ultimo };
       const { status } = await chamarApi("POST", "/api/pedidos/" + id + "/visto", corpo, limite);
       if (status === 401) {
-        this.irParaLogin();
+        this.tratarSemSessao();
         return;
       }
       if (status !== 204) {
@@ -393,6 +401,14 @@ function paginaMeusPedidos() {
       return "O Jurídico moveu este pedido para o " + destino + " da fila: " + pedido.ajuste.motivo;
     },
 
+    // Na conta da apresentação, que várias pessoas dividem, diz quem abriu o pedido.
+    textoQuemEnviou(pedido) {
+      if (!pedido.solicitante_empresa) {
+        return "";
+      }
+      return "Enviado por " + pedido.solicitante_nome + ", " + pedido.solicitante_empresa;
+    },
+
     resumoDoPedido(pedido) {
       return (
         pedido.tipo_rotulo + ". Aberto em " + formatarDataHora(pedido.criado_em) +
@@ -450,7 +466,11 @@ function paginaMeusPedidos() {
       sequencia += 1;
       acoesEmAndamento -= 1;
       if (status === 401) {
-        this.irParaLogin();
+        this.tratarSemSessao();
+        estado.enviando = false;
+        if (this.usuario.apresentacao) {
+          estado[campoErro] = MENSAGEM_APRESENTACAO_ENCERRADA;
+        }
         return;
       }
       if (status === 200) {

@@ -8,6 +8,7 @@ from app.demonstracao import CONTAS_DEMONSTRACAO, SENHA_DEMONSTRACAO
 from app.esquemas.usuarios import ContaDemonstracao, DadosLogin, RespostaSessao, UsuarioPublico
 from app.modelos import Usuario
 from app.rotas.dependencias import obter_usuario_atual
+from app.servicos.apresentacao import eh_conta_apresentacao
 from app.servicos.autenticacao import autenticar
 from app.sessao_login import apagar_sessao_login, gravar_sessao_login
 
@@ -25,7 +26,14 @@ def entrar(
         # Mesma mensagem para qualquer falha, para não revelar se o e-mail existe.
         raise HTTPException(status_code=401, detail="E-mail ou senha inválidos.")
     gravar_sessao_login(resposta, usuario.id)
-    return RespostaSessao(usuario=UsuarioPublico.model_validate(usuario))
+    return _montar_resposta_sessao(usuario)
+
+
+def _montar_resposta_sessao(usuario: Usuario) -> RespostaSessao:
+    return RespostaSessao(
+        usuario=UsuarioPublico.model_validate(usuario),
+        apresentacao=eh_conta_apresentacao(usuario),
+    )
 
 
 @roteador.get("/sessao", response_model=RespostaSessao)
@@ -34,7 +42,7 @@ def consultar_sessao(
     usuario: Annotated[Usuario, Depends(obter_usuario_atual)],
 ) -> RespostaSessao:
     resposta.headers["Cache-Control"] = "no-store"
-    return RespostaSessao(usuario=UsuarioPublico.model_validate(usuario))
+    return _montar_resposta_sessao(usuario)
 
 
 @roteador.delete("/sessao", status_code=204, response_class=Response)

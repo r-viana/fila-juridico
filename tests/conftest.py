@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 from app.banco import obter_sessao
 from app.configuracoes import Configuracoes, obter_configuracoes
 from app.main import app
-from app.modelos import Base, Evento, Pedido, Usuario
+from app.modelos import Apresentacao, Base, Evento, Pedido, Usuario
 from app.servicos.armazenamento import ErroArmazenamento, obter_armazenamento
 from app.servicos.senhas import gerar_hash_senha
 
@@ -88,6 +88,12 @@ def segredo_sessao_teste(monkeypatch):
     monkeypatch.setattr("app.sessao_login.obter_segredo_sessao", lambda: SEGREDO_SESSAO_TESTE)
 
 
+def semear_apresentacao(motor):
+    # create_all não insere dados: repete a linha única que a migração cria.
+    with motor.begin() as conexao:
+        conexao.execute(Apresentacao.__table__.insert().values(id=1))
+
+
 @pytest.fixture
 def motor_teste():
     # StaticPool: o TestClient roda a rota em outra thread, e o SQLite em memória
@@ -96,6 +102,7 @@ def motor_teste():
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     Base.metadata.create_all(motor)
+    semear_apresentacao(motor)
     yield motor
     motor.dispose()
 

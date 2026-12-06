@@ -500,6 +500,21 @@ button.botao-perigo:disabled {
   margin-top: 0.5rem;
 }
 
+/* Fica à vista mesmo com a página rolada até um formulário. */
+.conteudo > .aviso.encerrada {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-weight: 700;
+}
+
+.qr {
+  display: block;
+  width: 100%;
+  max-width: 20rem;
+  height: auto;
+}
+
 /* A barra de ações logo abaixo já traz a linha divisória. */
 .formulario-acao.resposta {
   border-bottom: 0;

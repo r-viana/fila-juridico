@@ -126,6 +126,8 @@ class UsuarioPublico(BaseModel):
 
 class RespostaSessao(BaseModel):
     usuario: UsuarioPublico
+    # Verdadeiro só na conta da demonstração ao vivo: a tela esconde o que ela não pode fazer.
+    apresentacao: bool = False
 
 
 class RespostaUsuarioCriado(BaseModel):
