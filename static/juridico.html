@@ -142,9 +142,10 @@
                       <strong class="agora" x-show="posicoes[cartao.id] === 1">Atacar agora.</strong>
                     </div>
                     <div>
-                      <span class="marca novo" x-show="marcas[cartao.id]" x-text="textoMarca(cartao.id)"></span>
-                      <span class="marca atraso" x-show="cartao.prazo_curto">Prazo curto solicitado</span>
-                      <span class="marca perto" x-show="cartao.vence_na_semana">Vence nesta semana</span>
+                      <span class="marca novo" :class="{ pulsa: marcas[cartao.id] && marcas[cartao.id].tipo === 'novo' }"
+                            x-show="marcas[cartao.id]" x-text="textoMarca(cartao.id)"></span>
+                      <span class="marca atraso pulsa" x-show="cartao.prazo_curto">Prazo curto solicitado</span>
+                      <span class="marca perto pulsa" x-show="cartao.vence_na_semana">Vence nesta semana</span>
                       <span class="marca" x-show="cartao.ajuste" x-text="textoAjuste(cartao.ajuste)"></span>
                     </div>
                     <div class="suave texto-livre" x-show="cartao.ajuste"

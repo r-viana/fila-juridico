@@ -14,8 +14,8 @@
     <nav class="menu" aria-label="Páginas">
       <strong>Demandas ao Jurídico</strong>
 
-      <a href="/solicitante">Meus pedidos</a>
-      <a href="/solicitante/novo" aria-current="page">Novo pedido</a>
+      <a href="/usuario">Meus pedidos</a>
+      <a href="/usuario/novo" aria-current="page">Novo pedido</a>
 
       <p class="quem suave">
         <span x-text="usuario ? usuario.nome : ''"></span><br>
@@ -116,8 +116,9 @@
               </div>
             </template>
             <label>
-              Resumo do pedido *
+              Título *
               <input type="text" x-model="titulo" maxlength="120">
+              <span class="ajuda">Uma frase curta que identifique o pedido, de 5 a 120 caracteres.</span>
               <span class="ajuda origem" x-show="origemDe('titulo')" x-text="origemDe('titulo')"></span>
               <span class="erro" x-show="erroDe('titulo')" x-text="erroDe('titulo')"></span>
             </label>

@@ -155,7 +155,7 @@ def validar_novo_pedido(
     if contem_caractere_nulo(titulo):
         erros["titulo"] = MENSAGEM_CARACTERES_INVALIDOS
     elif not TAMANHO_MINIMO_TITULO <= len(titulo) <= TAMANHO_MAXIMO_TITULO:
-        erros["titulo"] = "Escreva um resumo de 5 a 120 caracteres."
+        erros["titulo"] = "Escreva um título de 5 a 120 caracteres."
 
     # O campo "arquivo" não vai em dados: chega na parte "arquivo" do multipart.
     campos_de_dados = [campo for campo in tipo.campos if campo.tipo != "arquivo"]

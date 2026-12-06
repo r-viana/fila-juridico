@@ -4,7 +4,7 @@
 const CAMINHO_INICIAL = {
   administrador: "/admin",
   juridico: "/juridico",
-  solicitante: "/solicitante",
+  solicitante: "/usuario",
 };
 
 // O servidor guarda e valida só os códigos; os rótulos ficam aqui, no front.

@@ -37,7 +37,8 @@
 
 :root {
   --base: #f1f4f6;
-  --linha: #d8dfe5;
+  --linha: #b4c0ca;
+  --contorno: #8b9aa7;
   --tinta: #16232f;
   --suave: #55646f;
   --acao: #12527a;
@@ -153,7 +154,7 @@ button.botao-perigo:disabled {
 /* ------------------------------------------------------------------ Telas sem menu (login e entrada) */
 
 .simples {
-  max-width: 26rem;
+  max-width: 28.6rem;
   margin: 0 auto;
   padding: 2.5rem 1rem;
 }
@@ -175,13 +176,21 @@ button.botao-perigo:disabled {
 
 .contas li {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem 1rem;
   padding: 0.7rem 0;
   border-top: 1px solid var(--linha);
   overflow-wrap: anywhere;
+}
+
+/* Os três botões ficam sempre ao lado dos dados da conta. */
+.contas li > div {
+  min-width: 0;
+}
+
+.contas li > button {
+  flex-shrink: 0;
 }
 
 /* ------------------------------------------------------------------ Formulários */
@@ -192,7 +201,19 @@ button.botao-perigo:disabled {
 
 .formulario label {
   display: block;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.9rem;
+  font-weight: 700;
+}
+
+.formulario label .ajuda,
+.formulario label .erro,
+.formulario label.marcacao,
+.formulario label.opcao {
+  font-weight: 400;
+}
+
+.formulario label.opcao strong {
+  font-weight: 700;
 }
 
 .formulario input:not([type="checkbox"], [type="radio"]),
@@ -200,7 +221,8 @@ button.botao-perigo:disabled {
 .formulario textarea {
   display: block;
   width: 100%;
-  margin-top: 0.2rem;
+  margin-top: 0.3rem;
+  font-weight: 400;
 }
 
 .formulario .campo {
@@ -375,7 +397,8 @@ button.botao-perigo:disabled {
 
 .tabela-fila td {
   padding: 0.7rem 0.6rem;
-  border-bottom: 1px solid var(--linha);
+  border-top: 1px solid var(--contorno);
+  border-bottom: 1px solid var(--contorno);
   vertical-align: top;
   overflow-wrap: anywhere;
 }
@@ -387,6 +410,11 @@ button.botao-perigo:disabled {
 .tabela-fila th:last-child,
 .tabela-fila tr.linha-pedido td:last-child {
   white-space: nowrap;
+}
+
+/* Contorno fino ao redor de cada pedido. */
+.tabela-fila tr.linha-pedido td:last-child {
+  border-right: 1px solid var(--contorno);
 }
 
 .tabela-fila tr.linha-pedido:hover td {
@@ -404,7 +432,7 @@ button.botao-perigo:disabled {
 
 .tabela-fila td.prazo {
   width: 7.5rem;
-  border-left: 4px solid var(--linha);
+  border-left: 8px solid var(--linha);
   overflow-wrap: normal;
 }
 
@@ -441,27 +469,51 @@ button.botao-perigo:disabled {
 /* A cor nunca é o único sinal: toda marca tem texto. */
 .marca {
   display: inline-block;
-  margin-right: 0.25rem;
-  padding: 0 0.35rem;
+  margin: 0.15rem 0.25rem 0.15rem 0;
+  padding: 0.05rem 0.45rem;
   border: 1px solid var(--linha);
   border-radius: 3px;
   font-size: 0.85rem;
 }
 
+/* Avisos críticos: fundo cheio, texto em negrito e, só nos mais urgentes, pulso lento. */
 .marca.perto {
   border-color: var(--perto);
-  color: var(--perto);
+  background: var(--perto);
+  color: #fff;
+  font-weight: 700;
 }
 
 .marca.atraso {
   border-color: var(--atraso);
-  color: var(--atraso);
+  background: var(--atraso);
+  color: #fff;
+  font-weight: 700;
 }
 
 /* Pedido que chegou ou mudou há pouco. */
 .marca.novo {
-  border-color: var(--perto);
-  background: #fff3bf;
+  border-color: #7a5a00;
+  background: #ffd84d;
+  color: var(--tinta);
+  font-weight: 700;
+}
+
+@keyframes pulsar {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.pulsa,
+.tabela-fila tr.atraso td.prazo b {
+  animation: pulsar 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulsa,
+  .tabela-fila tr.atraso td.prazo b {
+    animation: none;
+  }
 }
 
 .novidades > div + div,
@@ -750,9 +802,11 @@ button.botao-perigo:disabled {
   }
 
   .tabela-fila tr.linha-pedido {
+    margin-bottom: 0.6rem;
     padding: 0.7rem 0;
-    border-left: 4px solid var(--linha);
-    border-bottom: 1px solid var(--linha);
+    border: 1px solid var(--contorno);
+    border-left: 8px solid var(--linha);
+    border-radius: 4px;
   }
 
   .tabela-fila tr.atraso {

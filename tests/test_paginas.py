@@ -50,8 +50,8 @@ def test_paginas_do_bloco_devolvem_html(cliente):
         "/login",
         "/admin",
         "/juridico",
-        "/solicitante",
-        "/solicitante/novo",
+        "/usuario",
+        "/usuario/novo",
         "/apresentacao",
     ):
         resposta = cliente.get(caminho)

@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 
 from app.configuracoes import DIRETORIO_STATIC
 
@@ -35,11 +35,22 @@ def pagina_juridico() -> FileResponse:
     return FileResponse(DIRETORIO_STATIC / "juridico.html")
 
 
-@roteador.get("/solicitante", include_in_schema=False)
-def pagina_solicitante() -> FileResponse:
+@roteador.get("/usuario", include_in_schema=False)
+def pagina_usuario() -> FileResponse:
     return FileResponse(DIRETORIO_STATIC / "solicitante.html")
 
 
+# Endereços antigos: continuam levando à página.
+@roteador.get("/solicitante", include_in_schema=False)
+def pagina_solicitante_antiga() -> RedirectResponse:
+    return RedirectResponse("/usuario")
+
+
 @roteador.get("/solicitante/novo", include_in_schema=False)
+def pagina_novo_pedido_antiga() -> RedirectResponse:
+    return RedirectResponse("/usuario/novo")
+
+
+@roteador.get("/usuario/novo", include_in_schema=False)
 def pagina_novo_pedido() -> FileResponse:
     return FileResponse(DIRETORIO_STATIC / "novo_pedido.html")

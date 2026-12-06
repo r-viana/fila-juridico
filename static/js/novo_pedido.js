@@ -149,7 +149,7 @@ function paginaNovoPedido() {
         }
       }
       if (this.titulo.trim() === "") {
-        lista.push("Resumo do pedido");
+        lista.push("Título");
       }
       for (const campo of this.tipo.campos) {
         const vazio =
@@ -279,7 +279,7 @@ function paginaNovoPedido() {
       };
       incluir("tipo", "Tipo de demanda", tipo.rotulo, "");
       if (this.sugestao.titulo) {
-        incluir("titulo", "Resumo do pedido (redigido pela IA)", this.sugestao.titulo, "");
+        incluir("titulo", "Título (redigido pela IA)", this.sugestao.titulo, "");
       }
       for (const sugerido of this.sugestao.campos) {
         const campo = tipo.campos.find((item) => item.codigo === sugerido.campo);
@@ -464,9 +464,9 @@ function paginaNovoPedido() {
 
       if (status === 201) {
         if (dados && Number.isInteger(dados.id)) {
-          location.assign("/solicitante?criado=" + dados.id);
+          location.assign("/usuario?criado=" + dados.id);
         } else {
-          location.assign("/solicitante");
+          location.assign("/usuario");
         }
         return;
       }

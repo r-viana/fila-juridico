@@ -35,7 +35,7 @@ function paginaApresentacao() {
     async semCodigo() {
       const { status, dados } = await chamarApi("GET", "/api/sessao");
       if (status === 200 && dados && dados.apresentacao === true) {
-        location.replace("/solicitante");
+        location.replace("/usuario");
         return;
       }
       if (status === 401 && dados && dados.detail === MENSAGEM_APRESENTACAO_ENCERRADA) {
@@ -51,7 +51,7 @@ function paginaApresentacao() {
       const corpo = { codigo: codigo, substituir_sessao: substituirSessao };
       const { status } = await chamarApi("POST", "/api/apresentacao/entrar", corpo);
       if (status === 204) {
-        location.replace("/solicitante");
+        location.replace("/usuario");
         return;
       }
       if (status === 409) {

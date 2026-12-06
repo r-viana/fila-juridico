@@ -90,7 +90,7 @@ function paginaMeusPedidos() {
         this.aviso = "Pedido #" + criado + " enviado ao Jurídico.";
       }
       if (location.search) {
-        history.replaceState(null, "", "/solicitante" + location.hash);
+        history.replaceState(null, "", "/usuario" + location.hash);
       }
       this.lerRota();
       // A compensação da rolagem é feita aqui (aplicarSemMoverTela); a do navegador,
@@ -392,7 +392,7 @@ function paginaMeusPedidos() {
     },
 
     novoPedido() {
-      location.assign("/solicitante/novo");
+      location.assign("/usuario/novo");
     },
 
     textoPedidoDoJuridico(pedido) {
