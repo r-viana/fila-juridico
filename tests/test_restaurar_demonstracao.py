@@ -17,6 +17,7 @@ from app.servicos.dados_exemplo import (
     garantir_contas_demonstracao,
 )
 from app.servicos.pdf_exemplo import gerar_pdf_exemplo
+from app.servicos.pedidos import anexo_conferivel
 from app.servicos.pedidos_exemplo import EXEMPLOS, TITULO_COM_ANEXO, criar_pedidos_exemplo
 from app.servicos.senhas import verificar_senha
 from conftest import (
@@ -195,6 +196,9 @@ def test_estado_sujo_volta_ao_inicial(fabrica_teste, estado_sujo, armazenamento_
         assert anexo.pedido.titulo == TITULO_COM_ANEXO
         assert anexo.caminho == armazenamento_falso.enviados[-1]
         assert "observacoes" not in anexo.pedido.dados
+        # O PDF novo precisa ser conferível: tipo MIME e tipo de demanda certos, campo da minuta.
+        assert (anexo.tipo_mime, anexo.campo) == ("application/pdf", "minuta")
+        assert anexo_conferivel(anexo.pedido.tipo, anexo.tipo_mime)
         titulos = sorted(sessao.scalars(select(Pedido.titulo)))
         assert titulos == sorted(exemplo.titulo for exemplo in EXEMPLOS)
 

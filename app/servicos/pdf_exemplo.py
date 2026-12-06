@@ -1,4 +1,14 @@
-"""PDF de uma página, gerado em código para o repositório não precisar versionar um binário."""
+"""PDF de uma página, gerado em código para o repositório não precisar versionar um binário.
+
+É a minuta do pedido de exemplo "Contrato de infraestrutura de dados" e serve à demonstração
+da conferência com a IA. De propósito, difere do formulário desse pedido (razão social
+"Dados Exemplo Ltda.", CNPJ 12.345.678/0001-95, vigência de 12 meses, valor acima de R$ 1
+milhão): a conferência deve dar Confere na razão social e Diverge nos outros três itens.
+
+Cada frase termina em ponto e ocupa a própria linha: um qualificador sem ponto final
+("... meses" seguido de outra frase) faria a leitura de valores tratá-los como a mesma frase.
+O texto passa de 200 caracteres, o mínimo para a página contar como lida.
+"""
 
 NOME_PDF_EXEMPLO = "minuta-exemplo.pdf"
 
@@ -7,8 +17,10 @@ _LINHAS = (
     "",
     "Contratante: Empresa Exemplo Ltda.",
     "Contratada: Dados Exemplo Ltda.",
+    "CNPJ da contratada: 12.345.678/0001-59.",
     "Objeto: Hospedagem e suporte da infraestrutura de dados.",
-    "Vigência: 12 meses.",
+    "Vigência: este contrato vigora por 24 meses.",
+    "Valor total do contrato: R$ 850.000,00.",
     "",
     "Texto fictício, criado apenas para demonstrar o anexo de um pedido.",
     "Não tem validade jurídica.",

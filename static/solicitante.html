@@ -160,6 +160,7 @@
                          @change="escolherArquivo(pedido.id, $event)">
                 </label>
               </template>
+              <span class="ajuda" x-show="!(usuario && usuario.apresentacao) && avisaConferencia(pedido)">O Jurídico pode conferir PDFs usando um serviço externo de IA.</span>
               <!-- O campo pode ter sido recriado vazio: este texto diz o que será enviado. -->
               <span class="ajuda" x-show="estados[pedido.id].arquivoInfo">
                 <span x-text="estados[pedido.id].arquivoInfo ? 'Será enviado: ' + estados[pedido.id].arquivoInfo.nome + ' (' + formatarTamanho(estados[pedido.id].arquivoInfo.tamanho) + ')' : ''"></span>

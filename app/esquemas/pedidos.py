@@ -56,6 +56,9 @@ class TipoDemandaPublico(BaseModel):
     rotulo_data_limite: str
     usa_faixa_valor: bool
     rotulo_faixa_valor: str
+    # O Jurídico pode conferir PDFs deste tipo com um serviço externo de IA: a tela do
+    # solicitante avisa disso junto ao anexo, sem repetir o código do tipo.
+    conferencia_por_ia: bool
     campos: list[CampoPublico]
     checklist: list[ItemChecklistPublico]
 

@@ -153,6 +153,7 @@
                     <p class="ajuda" x-show="arquivoInfo"
                        x-text="arquivoInfo ? arquivoInfo.nome + ' (' + formatarTamanho(arquivoInfo.tamanho) + ')' : ''"></p>
                     <p class="ajuda">PDF, DOC ou DOCX, até 4 MB.</p>
+                    <p class="ajuda" x-show="tipo.conferencia_por_ia === true">O Jurídico pode conferir PDFs usando um serviço externo de IA.</p>
                     <p class="erro" x-show="problemaArquivo" x-text="problemaArquivo"></p>
                   </div>
                 </template>

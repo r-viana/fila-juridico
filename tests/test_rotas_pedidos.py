@@ -12,6 +12,7 @@ from app.modelos import Anexo, Evento, Pedido, Usuario
 from app.servicos.pedidos import criar_pedido
 from app.servicos.validacao_arquivo import LIMITE_BYTES_CORPO_PEDIDO
 from app.servicos.validacao_pedido import ArquivoRecebido
+from app.tipos_demanda import TIPOS_DEMANDA
 from conftest import (
     AGORA_FIXO,
     HOJE_FIXO,
@@ -56,6 +57,20 @@ def test_tipos_demanda_para_solicitante(cliente_com_banco, criar_usuario, relogi
         "de_100_mil_a_1_milhao",
         "acima_1_milhao",
     ]
+
+
+def test_tipos_demanda_diz_quais_tipos_tem_conferencia_por_ia(
+    cliente_com_banco, criar_usuario, relogio_fixo
+):
+    entrar_como(cliente_com_banco, criar_usuario, "solicitante")
+
+    tipos = cliente_com_banco.get("/api/tipos-demanda").json()["tipos"]
+
+    # A tela usa isto para o aviso do anexo, sem repetir o código do tipo.
+    assert {tipo["codigo"] for tipo in tipos if tipo["conferencia_por_ia"]} == {
+        tipo.codigo for tipo in TIPOS_DEMANDA if tipo.parte_conferencia
+    }
+    assert any(tipo["conferencia_por_ia"] for tipo in tipos)
 
 
 @pytest.mark.parametrize(("perfil", "status"), [("juridico", 200), ("administrador", 403)])

@@ -354,6 +354,7 @@ def montar_tipos_publicos(hoje: date, *, sem_anexo: bool = False) -> RespostaTip
                 rotulo_data_limite=tipo.rotulo_data_limite,
                 usa_faixa_valor=tipo.usa_faixa_valor,
                 rotulo_faixa_valor=tipo.rotulo_faixa_valor,
+                conferencia_por_ia=bool(tipo.parte_conferencia),
                 campos=[
                     CampoPublico(
                         codigo=campo.codigo,

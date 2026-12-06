@@ -74,6 +74,8 @@ function paginaMeusPedidos() {
     // Rota: nulo é a lista; um número é o pedido aberto por #pedido/<id>.
     pedidoId: null,
     regrasAnexo: { limite_bytes: 0, extensoes: [] },
+    // Códigos dos tipos cujo PDF o Jurídico pode conferir com IA; o servidor é quem diz.
+    tiposComConferencia: [],
     estados: {},
     baixando: {},
     errosDownload: {},
@@ -147,7 +149,14 @@ function paginaMeusPedidos() {
       const { status, dados } = await chamarApi("GET", "/api/tipos-demanda");
       if (status === 200 && dados && dados.anexo) {
         this.regrasAnexo = dados.anexo;
+        this.tiposComConferencia = (dados.tipos || [])
+          .filter((tipo) => tipo.conferencia_por_ia === true)
+          .map((tipo) => tipo.codigo);
       }
+    },
+
+    avisaConferencia(pedido) {
+      return this.tiposComConferencia.includes(pedido.tipo);
     },
 
     // ------------------------------------------------------------------ consulta periódica

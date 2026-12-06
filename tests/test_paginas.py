@@ -168,3 +168,47 @@ def test_colar_o_pedido_tem_aviso_e_os_limites_do_servidor():
     maximo = sugestao_pedido.TAMANHO_MAXIMO_TEXTO
     assert f"const TAMANHO_MINIMO_TEXTO_COLADO = {minimo};" in script
     assert f"const TAMANHO_MAXIMO_TEXTO_COLADO = {maximo};" in script
+
+
+AVISO_SERVICO_EXTERNO = (
+    "O conteúdo será enviado a um serviço externo (Groq). Use somente dados fictícios."
+)
+AVISO_ANEXO = "O Jurídico pode conferir PDFs usando um serviço externo de IA."
+
+
+def test_avisos_de_anexo_vem_da_configuracao_do_servidor_e_nao_de_um_tipo_fixo():
+    novo_pedido = (DIRETORIO_STATIC / "novo_pedido.html").read_text(encoding="utf-8")
+    solicitante = (DIRETORIO_STATIC / "solicitante.html").read_text(encoding="utf-8")
+    meus_pedidos = (DIRETORIO_STATIC / "js" / "meus_pedidos.js").read_text(encoding="utf-8")
+
+    assert AVISO_ANEXO in novo_pedido
+    assert AVISO_ANEXO in solicitante
+    assert "conferencia_por_ia" in novo_pedido
+    assert "conferencia_por_ia" in meus_pedidos
+    # Nenhum código de tipo fixo: o servidor diz quais tipos têm conferência.
+    for nome, conteudo in _arquivos_do_front():
+        if nome in {"juridico.html", "js/juridico.js", "novo_pedido.html", "solicitante.html"}:
+            assert "contrato_fornecedor" not in conteudo, nome
+    assert "contrato_fornecedor" not in meus_pedidos
+
+
+def test_conferencia_da_minuta_tem_os_avisos_e_os_limites_combinados():
+    pagina = (DIRETORIO_STATIC / "juridico.html").read_text(encoding="utf-8")
+    script = (DIRETORIO_STATIC / "js" / "juridico.js").read_text(encoding="utf-8")
+
+    assert AVISO_SERVICO_EXTERNO in pagina
+    assert "Conferência automática; não substitui a leitura." in pagina
+    assert "Comparado com o formulário original." in pagina
+    assert "aprovado" not in (pagina + script).lower()
+    assert "const TEMPO_LIMITE_CONFERENCIA_MS = 90000;" in script
+    assert "const ESPERA_AUTOMATICA_MAXIMA_S = 120;" in script
+    assert "const ESPERAS_SEGUIDAS_MAXIMAS = 3;" in script
+    # Cinco situações, cada uma com texto.
+    for rotulo in (
+        "Confere",
+        "Diverge",
+        "Confira",
+        "Não encontrado no documento",
+        "Não foi possível comparar",
+    ):
+        assert f'"{rotulo}"' in script

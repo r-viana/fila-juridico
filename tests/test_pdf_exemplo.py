@@ -1,7 +1,12 @@
 import re
 
+from app.servicos import comparacao_minuta, divisao_partes, texto_pdf
+from app.servicos.comparacao_minuta import RespostaConferencia
 from app.servicos.pdf_exemplo import NOME_PDF_EXEMPLO, gerar_pdf_exemplo
+from app.servicos.pedidos_exemplo import EXEMPLOS, TITULO_COM_ANEXO
+from app.servicos.texto_pdf import extrair_texto
 from app.servicos.validacao_arquivo import validar_arquivo
+from app.tipos_demanda import obter_tipo
 
 
 def test_passa_na_validacao_de_arquivo():
@@ -41,3 +46,61 @@ def test_tamanho_declarado_do_conteudo_confere_e_usa_win_ansi():
     assert int(achado.group(1)) == len(achado.group(2))
     assert "Vigência".encode("cp1252") in achado.group(2)
     assert b"/WinAnsiEncoding" in documento
+
+
+# ---------------------------------------------------------------- a conferência do exemplo
+
+
+def _ocorrencia(item, trecho):
+    return comparacao_minuta.OcorrenciaExtraida(item=item, trecho=trecho)
+
+
+def _conferir_exemplo():
+    """O PDF de exemplo passa pela extração, pela divisão e pela comparação reais; só a
+    resposta da IA é falsa (os trechos que ela apontaria).
+    """
+    exemplo = next(e for e in EXEMPLOS if e.titulo == TITULO_COM_ANEXO)
+    tipo = obter_tipo(exemplo.tipo)
+    documento = extrair_texto(gerar_pdf_exemplo(), divisao_partes.MAXIMO_PARTES * 100_000)
+    partes = divisao_partes.dividir_em_partes(
+        documento.paginas, comparacao_minuta.calcular_tamanho_parte(tipo)
+    )
+    resposta = RespostaConferencia(
+        ocorrencias=[
+            _ocorrencia("nome_parte", "Dados Exemplo Ltda."),
+            _ocorrencia("vigencia", "24 meses"),
+            _ocorrencia("valor_total", "R$ 850.000,00"),
+        ]
+    )
+    extracoes = [comparacao_minuta.verificar_parte(parte, tipo, resposta) for parte in partes]
+    itens = comparacao_minuta.comparar(tipo, exemplo.dados, exemplo.faixa_valor, extracoes)
+    return documento, partes, {item.item: item for item in itens}
+
+
+def test_pdf_tem_texto_suficiente_para_a_pagina_contar():
+    documento, partes, _ = _conferir_exemplo()
+
+    assert len(partes) == 1
+    assert documento.paginas_sem_texto == ()
+    assert len(documento.paginas[0].texto) > texto_pdf.MINIMO_CARACTERES_PAGINA
+
+
+def test_conferencia_do_exemplo_confere_a_razao_social_e_diverge_nos_outros_itens():
+    _, _, itens = _conferir_exemplo()
+
+    assert {nome: item.situacao for nome, item in itens.items()} == {
+        "nome_parte": "confere",
+        "cnpj": "diverge",
+        "vigencia": "diverge",
+        "valor_total": "diverge",
+    }
+
+
+def test_conferencia_do_exemplo_aponta_o_que_o_pdf_diz():
+    _, _, itens = _conferir_exemplo()
+
+    assert [o.trecho for o in itens["cnpj"].ocorrencias] == ["12.345.678/0001-59"]
+    assert [o.trecho for o in itens["vigencia"].ocorrencias] == ["24 meses"]
+    assert [o.trecho for o in itens["valor_total"].ocorrencias] == ["R$ 850.000,00"]
+    assert itens["cnpj"].valor_formulario == "12345678000195"
+    assert itens["valor_total"].valor_formulario == "Acima de R$ 1 milhão"

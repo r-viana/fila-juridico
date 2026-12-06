@@ -345,6 +345,55 @@
                         <span class="suave" x-text="formatarTamanho(anexo.tamanho_bytes)"></span>
                         <span class="erro" x-show="errosDownload[anexo.id]"
                               x-text="errosDownload[anexo.id]"></span>
+
+                        <template x-if="anexo.conferivel === true">
+                          <div class="conferencia">
+                            <div x-show="mostrarConferir(anexo)">
+                              <button type="button" :disabled="outraConferenciaAtiva(anexo.id)"
+                                      @click="conferir(anexo.id)" x-text="rotuloConferir(anexo.id)"></button>
+                            </div>
+                            <div x-show="mostrarContinuar(anexo)">
+                              <p class="aviso" role="status" x-text="textoPausa(anexo.id)"></p>
+                              <button type="button" :disabled="outraConferenciaAtiva(anexo.id)"
+                                      @click="conferir(anexo.id)">Continuar</button>
+                            </div>
+                            <div x-show="mostrarTentarDeNovo(anexo)">
+                              <button type="button" :disabled="outraConferenciaAtiva(anexo.id)"
+                                      @click="conferir(anexo.id)">Tentar de novo</button>
+                            </div>
+                            <span class="ajuda" x-show="mostrarAvisoExterno(anexo)">O conteúdo será enviado a um serviço externo (Groq). Use somente dados fictícios.</span>
+                            <span class="ajuda" x-show="mostrarIAIndisponivel(anexo)">A conferência por IA está indisponível agora.</span>
+
+                            <p class="aviso" role="status" x-show="conf(anexo.id).analisando"
+                               x-text="textoProgresso(anexo.id)"></p>
+                            <p class="erro" role="alert" x-show="conf(anexo.id).mensagem && conf(anexo.id).pausa === 0"
+                               x-text="conf(anexo.id).mensagem"></p>
+
+                            <template x-if="conf(anexo.id).resultado">
+                              <div class="resultado-conferencia">
+                                <p><strong>Conferência automática; não substitui a leitura.</strong></p>
+                                <p class="ajuda" x-show="conf(anexo.id).anexo_de_complemento">Comparado com o formulário original.</p>
+                                <p class="aviso" x-show="textoPaginasNaoLidas(anexo.id)"
+                                   x-text="textoPaginasNaoLidas(anexo.id)"></p>
+                                <ul class="itens-conferencia">
+                                  <template x-for="item in conf(anexo.id).resultado.itens" :key="item.item">
+                                    <li>
+                                      <strong x-text="item.rotulo"></strong>
+                                      <span class="marca" :class="'situacao-' + item.situacao"
+                                            x-text="rotuloSituacao(item.situacao)"></span>
+                                      <span class="ajuda" x-text="'No formulário: ' + textoFormulario(item)"></span>
+                                      <template x-for="(ocorrencia, indice) in item.ocorrencias" :key="indice">
+                                        <span class="ajuda trecho-conferencia"
+                                              x-text="'No documento: ' + ocorrencia.trecho + ' (' + textoDePaginas(ocorrencia.paginas) + ')'"></span>
+                                      </template>
+                                      <span class="ajuda" x-show="item.aviso" x-text="item.aviso"></span>
+                                    </li>
+                                  </template>
+                                </ul>
+                              </div>
+                            </template>
+                          </div>
+                        </template>
                       </li>
                     </template>
                   </ul>

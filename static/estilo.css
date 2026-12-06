@@ -637,6 +637,48 @@ button.botao-perigo:disabled {
   list-style: none;
 }
 
+/* Conferência da minuta: trechos do documento podem ter palavras enormes. A situação
+   sempre vem escrita; a cor só reforça. */
+.conferencia {
+  margin: 0.4rem 0 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.conferencia .aviso {
+  margin: 0.4rem 0;
+}
+
+.conferencia .itens-conferencia {
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itens-conferencia li {
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--linha);
+}
+
+.conferencia .trecho-conferencia {
+  white-space: pre-line;
+}
+
+.marca.situacao-confere {
+  border-color: #1d6b3a;
+  color: #1d6b3a;
+}
+
+.marca.situacao-diverge {
+  border-color: var(--atraso);
+  color: var(--atraso);
+}
+
+.marca.situacao-confira,
+.marca.situacao-nao_comparavel {
+  border-color: var(--perto);
+  color: var(--perto);
+}
+
 .historico {
   margin: 0.6rem 0 1rem;
   padding: 0;
