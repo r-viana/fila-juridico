@@ -36,6 +36,51 @@
       <p x-show="carregando">Carregando...</p>
       <p class="erro" role="alert" x-show="erroCarga" x-text="erroCarga"></p>
 
+      <template x-if="iaDisponivel">
+        <section class="formulario formulario-acao colar">
+          <button type="button" class="link" :aria-expanded="painelIA" @click="painelIA = !painelIA">
+            Colar o texto de um e-mail ou WhatsApp
+          </button>
+
+          <div x-show="painelIA">
+            <label>
+              Texto do pedido
+              <textarea x-model="textoColado" rows="8"></textarea>
+              <span class="ajuda" x-text="contadorTexto"></span>
+              <span class="erro" x-show="textoLongoDemais" x-text="avisoTextoLongo"></span>
+            </label>
+            <p class="aviso">O conteúdo será enviado a um serviço externo (Groq). Use somente dados fictícios.</p>
+            <div class="botoes">
+              <button type="button" @click="usarTextoExemplo()" :disabled="sugerindo">Usar texto de exemplo</button>
+              <button type="button" class="principal" @click="sugerir()" :disabled="!podeSugerir">Sugerir preenchimento</button>
+            </div>
+            <p class="suave" x-show="sugerindo">Analisando o texto...</p>
+            <p class="erro" role="alert" x-show="erroIA" x-text="erroIA"></p>
+
+            <template x-if="sugestao">
+              <div>
+                <h2 class="bloco">Sugestão da IA: confira antes de aplicar</h2>
+                <p x-show="!tipoSugerido">
+                  Não foi possível identificar o tipo de demanda. Nada será preenchido.
+                </p>
+                <ul>
+                  <template x-for="linha in linhasSugestao" :key="linha.chave">
+                    <li>
+                      <strong x-text="linha.rotulo + ':'"></strong>
+                      <span class="texto-livre" x-text="linha.valor"></span>
+                      <span class="ajuda" x-show="linha.trecho" x-text="linha.origem"></span>
+                    </li>
+                  </template>
+                </ul>
+                <template x-if="tipoSugerido">
+                  <button type="button" @click="aplicarSugestao()" :disabled="sugerindo || enviando">Aplicar ao formulário</button>
+                </template>
+              </div>
+            </template>
+          </div>
+        </section>
+      </template>
+
       <section class="formulario" x-show="tipos.length > 0">
         <h2 class="bloco">Qual é o tipo de demanda?</h2>
         <template x-for="item in tipos" :key="item.codigo">
@@ -73,6 +118,7 @@
             <label>
               Resumo do pedido *
               <input type="text" x-model="titulo" maxlength="120">
+              <span class="ajuda origem" x-show="origemDe('titulo')" x-text="origemDe('titulo')"></span>
               <span class="erro" x-show="erroDe('titulo')" x-text="erroDe('titulo')"></span>
             </label>
 
@@ -112,6 +158,8 @@
                 </template>
 
                 <p class="ajuda" x-show="campo.ajuda" x-text="campo.ajuda"></p>
+                <p class="ajuda origem" x-show="origemDe('dados.' + campo.codigo)"
+                   x-text="origemDe('dados.' + campo.codigo)"></p>
                 <p class="erro" x-show="erroDe('dados.' + campo.codigo)"
                    x-text="erroDe('dados.' + campo.codigo)"></p>
               </div>
@@ -128,6 +176,7 @@
                     <option :value="faixa.codigo" x-text="faixa.rotulo"></option>
                   </template>
                 </select>
+                <span class="ajuda origem" x-show="origemDe('faixa_valor')" x-text="origemDe('faixa_valor')"></span>
                 <span class="erro" x-show="erroDe('faixa_valor')" x-text="erroDe('faixa_valor')"></span>
               </label>
             </template>
@@ -137,6 +186,7 @@
               <input type="date" x-model="dataLimite" :min="hoje" :max="dataLimiteMaxima">
               <span class="ajuda"
                     x-text="'Sem data, vale o prazo padrão: ' + formatarData(tipo.data_limite_padrao) + ' (' + tipo.prazo_padrao_dias + ' dias).'"></span>
+              <span class="ajuda origem" x-show="origemDe('data_limite')" x-text="origemDe('data_limite')"></span>
               <span class="erro" x-show="erroDe('data_limite')" x-text="erroDe('data_limite')"></span>
             </label>
 

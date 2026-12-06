@@ -82,7 +82,7 @@ def normalizar_cnpj(texto: str) -> str | None:
     return normalizado
 
 
-def _validar_valor_campo(campo: CampoDemanda, valor: str) -> tuple[str | None, str | None]:
+def validar_valor_campo(campo: CampoDemanda, valor: str) -> tuple[str | None, str | None]:
     """Devolve (valor normalizado, mensagem de erro)."""
     if campo.tipo in LIMITES_TEXTO:
         minimo, maximo = LIMITES_TEXTO[campo.tipo]
@@ -174,7 +174,7 @@ def validar_novo_pedido(
         if contem_caractere_nulo(valor):
             erros[f"dados.{campo.codigo}"] = MENSAGEM_CARACTERES_INVALIDOS
             continue
-        valor_normalizado, mensagem = _validar_valor_campo(campo, valor)
+        valor_normalizado, mensagem = validar_valor_campo(campo, valor)
         if mensagem is not None:
             erros[f"dados.{campo.codigo}"] = mensagem
         else:

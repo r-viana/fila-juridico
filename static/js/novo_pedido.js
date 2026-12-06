@@ -1,3 +1,34 @@
+// Iguais aos do servidor (app/servicos/sugestao_pedido.py), que é quem recusa de fato.
+const TAMANHO_MINIMO_TEXTO_COLADO = 20;
+const TAMANHO_MAXIMO_TEXTO_COLADO = 6000;
+
+// Texto fictício. O CNPJ falta de propósito, para mostrar que a IA não completa o que não há.
+function montarTextoExemplo(hojeIso) {
+  // Data sempre à frente de hoje, para o exemplo não vencer. Conta em UTC, sem fuso.
+  const [ano, mes, dia] = hojeIso.split("-").map(Number);
+  const prazo = new Date(Date.UTC(ano, mes - 1, dia + 30)).toISOString().slice(0, 10);
+  return (
+    "Oi, pessoal do Jurídico!\n\n" +
+    "Precisamos revisar o contrato com a Nuvem Clara Tecnologia Ltda. para a hospedagem " +
+    "e o backup dos sistemas internos da área.\n\n" +
+    "A vigência é de 12 meses e o valor total do contrato é de R$ 84.000,00. Não temos " +
+    "contrato anterior com este fornecedor. Queremos assinar até " +
+    formatarData(prazo) +
+    ".\n\n" +
+    "Depois anexo a minuta no sistema. Obrigado!"
+  );
+}
+
+function descreverEspera(segundos) {
+  if (segundos < 120) {
+    return segundos + " segundos";
+  }
+  if (segundos < 7200) {
+    return Math.ceil(segundos / 60) + " minutos";
+  }
+  return Math.ceil(segundos / 3600) + " horas";
+}
+
 function paginaNovoPedido() {
   // O File fica fora do estado reativo: o Alpine embrulha objetos em Proxy, e
   // FormData.append recusa um File embrulhado. O estado guarda só arquivoInfo.
@@ -30,6 +61,16 @@ function paginaNovoPedido() {
     erroGeral: "",
     enviando: false,
 
+    // Colar o pedido. A sugestão só chega ao formulário quando a pessoa manda aplicar.
+    iaDisponivel: false,
+    painelIA: false,
+    textoColado: "",
+    sugerindo: false,
+    erroIA: "",
+    sugestao: null,
+    // Por campo preenchido, de onde veio. Chaves como as de erros.
+    origens: {},
+
     async init() {
       this.usuario = await exigirPerfil(["solicitante"]);
       if (!this.usuario) {
@@ -50,6 +91,13 @@ function paginaNovoPedido() {
       this.faixas = dados.faixas_valor;
       this.tipos = dados.tipos;
       this.regrasAnexo = dados.anexo;
+      await this.consultarIA();
+    },
+
+    // Qualquer falha esconde o painel: o formulário não depende da IA.
+    async consultarIA() {
+      const { status, dados } = await chamarApi("GET", "/api/ia/situacao");
+      this.iaDisponivel = status === 200 && Boolean(dados) && dados.disponivel === true;
     },
 
     // Na conta da apresentação o formulário fica na tela, com o que foi digitado.
@@ -166,11 +214,193 @@ function paginaNovoPedido() {
       this.justificativa = "";
       this.erros = {};
       this.erroGeral = "";
+      this.origens = {};
       arquivoSelecionado = null;
       this.arquivoInfo = null;
       if (this.$refs.arquivo) {
         this.$refs.arquivo.value = "";
       }
+    },
+
+    // Conta caracteres como o servidor (um emoji vale 1, e não 2).
+    get tamanhoTexto() {
+      return Array.from(this.textoColado.trim()).length;
+    },
+
+    get contadorTexto() {
+      return (
+        this.tamanhoTexto.toLocaleString("pt-BR") +
+        " de " +
+        TAMANHO_MAXIMO_TEXTO_COLADO.toLocaleString("pt-BR") +
+        " caracteres (mínimo de " +
+        TAMANHO_MINIMO_TEXTO_COLADO +
+        ")."
+      );
+    },
+
+    get textoLongoDemais() {
+      return this.tamanhoTexto > TAMANHO_MAXIMO_TEXTO_COLADO;
+    },
+
+    get avisoTextoLongo() {
+      return "O texto passa do limite. Reduza antes de pedir a sugestão.";
+    },
+
+    get podeSugerir() {
+      return (
+        !this.sugerindo &&
+        this.tamanhoTexto >= TAMANHO_MINIMO_TEXTO_COLADO &&
+        !this.textoLongoDemais
+      );
+    },
+
+    get tipoSugerido() {
+      if (!this.sugestao) {
+        return null;
+      }
+      return this.tipos.find((item) => item.codigo === this.sugestao.tipo) || null;
+    },
+
+    // O que aparece para conferência, já com os rótulos do formulário.
+    get linhasSugestao() {
+      const tipo = this.tipoSugerido;
+      if (!tipo) {
+        return [];
+      }
+      const linhas = [];
+      const incluir = (chave, rotulo, valor, trecho) => {
+        linhas.push({
+          chave: chave,
+          rotulo: rotulo,
+          valor: valor,
+          trecho: trecho,
+          origem: trecho ? "Trecho: " + trecho : "",
+        });
+      };
+      incluir("tipo", "Tipo de demanda", tipo.rotulo, "");
+      if (this.sugestao.titulo) {
+        incluir("titulo", "Resumo do pedido (redigido pela IA)", this.sugestao.titulo, "");
+      }
+      for (const sugerido of this.sugestao.campos) {
+        const campo = tipo.campos.find((item) => item.codigo === sugerido.campo);
+        if (!campo) {
+          continue;
+        }
+        const opcao = campo.opcoes.find((item) => item.codigo === sugerido.valor);
+        incluir("dados." + campo.codigo, campo.rotulo, opcao ? opcao.rotulo : sugerido.valor, sugerido.trecho);
+      }
+      const faixa = this.sugestao.faixa_valor;
+      if (faixa) {
+        const opcao = this.faixas.find((item) => item.codigo === faixa.valor);
+        incluir("faixa_valor", tipo.rotulo_faixa_valor, opcao ? opcao.rotulo : faixa.valor, faixa.trecho);
+      }
+      const data = this.sugestao.data_limite;
+      if (data) {
+        const valor = data.valor ? formatarData(data.valor) : "não preenchida; escolha a data no formulário";
+        incluir("data_limite", "Data-limite", valor, data.trecho);
+      }
+      return linhas;
+    },
+
+    usarTextoExemplo() {
+      this.textoColado = montarTextoExemplo(this.hoje);
+      this.sugestao = null;
+      this.erroIA = "";
+    },
+
+    async sugerir() {
+      if (!this.podeSugerir) {
+        return;
+      }
+      this.sugestao = null;
+      this.erroIA = "";
+      this.sugerindo = true;
+      const { status, dados } = await chamarApi("POST", "/api/ia/sugestao-pedido", {
+        texto: this.textoColado,
+      });
+      this.sugerindo = false;
+
+      if (status === 200 && dados && Array.isArray(dados.campos)) {
+        this.sugestao = dados;
+        return;
+      }
+      if (status === 401) {
+        this.tratarSemSessao();
+        return;
+      }
+      this.erroIA = this.mensagemDeFalhaIA(status, dados ? dados.detail : null);
+    },
+
+    mensagemDeFalhaIA(status, detalhe) {
+      if (status === 429 && detalhe && Number.isInteger(detalhe.aguardar_segundos)) {
+        return detalhe.mensagem + " Tente de novo em " + descreverEspera(detalhe.aguardar_segundos) + ".";
+      }
+      if (status === 422 && detalhe && detalhe.erros && detalhe.erros.texto) {
+        return detalhe.erros.texto;
+      }
+      if (typeof detalhe === "string") {
+        return detalhe;
+      }
+      return "Não foi possível obter a sugestão agora. Preencha o formulário normalmente.";
+    },
+
+    // Aplicar começa do formulário vazio: nada do que havia sobrevive.
+    get temConteudo() {
+      return (
+        this.titulo.trim() !== "" ||
+        Object.values(this.respostas).some((valor) => valor.trim() !== "") ||
+        Object.values(this.checklist).some(Boolean) ||
+        this.faixaValor !== "" ||
+        this.dataLimite !== "" ||
+        this.justificativa.trim() !== "" ||
+        this.arquivoInfo !== null
+      );
+    },
+
+    async aplicarSugestao() {
+      const tipo = this.tipoSugerido;
+      if (!tipo || this.sugerindo || this.enviando) {
+        return;
+      }
+      if (
+        this.temConteudo &&
+        !confirm("Aplicar a sugestão apaga o que já está no formulário, inclusive o arquivo escolhido. Continuar?")
+      ) {
+        return;
+      }
+      const sugestao = this.sugestao;
+      this.escolherTipo(tipo.codigo);
+      this.titulo = "";
+      // Os selects só aceitam o valor depois que as opções existem na tela.
+      await this.$nextTick();
+
+      const origens = {};
+      if (sugestao.titulo) {
+        this.titulo = sugestao.titulo;
+        origens.titulo = "Título sugerido pela IA. Confira.";
+      }
+      for (const sugerido of sugestao.campos) {
+        if (Object.prototype.hasOwnProperty.call(this.respostas, sugerido.campo)) {
+          this.respostas[sugerido.campo] = sugerido.valor;
+          origens["dados." + sugerido.campo] = "Sugerido a partir de: " + sugerido.trecho;
+        }
+      }
+      if (sugestao.faixa_valor && tipo.usa_faixa_valor) {
+        this.faixaValor = sugestao.faixa_valor.valor;
+        origens.faixa_valor = "Sugerido a partir de: " + sugestao.faixa_valor.trecho;
+      }
+      const data = sugestao.data_limite;
+      if (data && data.valor) {
+        this.dataLimite = data.valor;
+        origens.data_limite = "Sugerido a partir de: " + data.trecho;
+      } else if (data) {
+        origens.data_limite = "A data não foi preenchida. Trecho encontrado: " + data.trecho;
+      }
+      this.origens = origens;
+    },
+
+    origemDe(chave) {
+      return this.origens[chave] || "";
     },
 
     escolherArquivo(evento) {

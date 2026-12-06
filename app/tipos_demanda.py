@@ -51,6 +51,8 @@ class TipoDemanda:
     rotulo_faixa_valor: str
     campos: tuple[CampoDemanda, ...]
     checklist: tuple[ItemChecklist, ...]
+    # A faixa pede o valor de um ano, e não o total. Precisa concordar com o rótulo dela.
+    faixa_valor_anual: bool = False
 
     @property
     def campo_arquivo(self) -> CampoDemanda | None:
@@ -119,6 +121,7 @@ TIPOS_DEMANDA: tuple[TipoDemanda, ...] = (
         rotulo_data_limite="Data desejada para assinatura (opcional)",
         usa_faixa_valor=True,
         rotulo_faixa_valor="Valor anual estimado do contrato",
+        faixa_valor_anual=True,
         campos=(
             CampoDemanda("nome_cliente", "Nome do cliente", "texto", True),
             CampoDemanda(

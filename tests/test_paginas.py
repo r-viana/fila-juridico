@@ -1,6 +1,7 @@
 import re
 
 from app.configuracoes import DIRETORIO_STATIC
+from app.servicos import sugestao_pedido
 
 
 def test_pagina_inicial_devolve_html(cliente):
@@ -153,3 +154,17 @@ def test_atribuicao_de_url_so_em_baixar_anexo():
     trecho = sessao[inicio:]
     assert padrao_href.search(trecho)
     assert padrao_object_url.search(trecho)
+
+
+def test_colar_o_pedido_tem_aviso_e_os_limites_do_servidor():
+    pagina = (DIRETORIO_STATIC / "novo_pedido.html").read_text(encoding="utf-8")
+    script = (DIRETORIO_STATIC / "js" / "novo_pedido.js").read_text(encoding="utf-8")
+
+    assert (
+        "O conteúdo será enviado a um serviço externo (Groq). Use somente dados fictícios."
+        in pagina
+    )
+    minimo = sugestao_pedido.TAMANHO_MINIMO_TEXTO
+    maximo = sugestao_pedido.TAMANHO_MAXIMO_TEXTO
+    assert f"const TAMANHO_MINIMO_TEXTO_COLADO = {minimo};" in script
+    assert f"const TAMANHO_MAXIMO_TEXTO_COLADO = {maximo};" in script

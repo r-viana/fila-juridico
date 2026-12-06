@@ -512,6 +512,14 @@ ROTAS_DA_CONTA = {
 def test_conta_nao_tem_ia(na_apresentacao, provedor_ia_falso, criar_usuario):
     assert na_apresentacao.get("/api/ia/situacao").json() == {"disponivel": False}
 
+    resposta = na_apresentacao.post(
+        "/api/ia/sugestao-pedido",
+        json={"texto": "Contrato de limpeza do escritório."},
+        headers=CABECALHO_APP,
+    )
+    assert resposta.status_code == 403
+    assert provedor_ia_falso.chamadas == []
+
     # Controle: com o mesmo provedor, um solicitante comum tem.
     logar(na_apresentacao, criar_usuario("solicitante"))
     assert na_apresentacao.get("/api/ia/situacao").json() == {"disponivel": True}

@@ -1,7 +1,7 @@
 import pytest
 
 from app import verificar_ia
-from app.servicos import limites_ia
+from app.servicos import limites_ia, sugestao_pedido
 from app.servicos.provedor_ia import (
     ChaveOuModeloRecusado,
     Consumo,
@@ -13,7 +13,6 @@ from app.servicos.provedor_ia import (
     ProvedorInstavel,
     RespostaIA,
     RespostaInutilizavel,
-    serializar_esquema,
 )
 from conftest import URL_BANCO_FALSA
 
@@ -36,31 +35,42 @@ def test_sem_chave_explica_e_sai_com_erro(monkeypatch, capsys):
     assert "GROQ_API_KEY ausente" in capsys.readouterr().err
 
 
-def test_texto_tem_o_tamanho_maximo_e_a_chamada_cabe_no_teto():
-    esquema = serializar_esquema(verificar_ia.RespostaVerificacao)
-    tamanho = limites_ia.calcular_caracteres_parte(verificar_ia.INSTRUCOES, esquema)
+def test_texto_tem_o_tamanho_maximo_aceito_pela_sugestao():
+    texto = verificar_ia.montar_texto()
 
-    texto = verificar_ia.montar_texto(tamanho)
+    assert len(texto) == limites_ia.MAXIMO_CARACTERES_TEXTO_COLADO
+    assert len(sugestao_pedido.validar_texto_colado(texto)) <= len(texto)
 
-    assert len(texto) == tamanho
-    assert texto.endswith(verificar_ia.FECHAMENTO)
-    reserva = limites_ia.calcular_reserva(
-        verificar_ia.INSTRUCOES, esquema, texto, limites_ia.MAX_SAIDA_CONFERENCIA
+
+def test_chama_com_esquema_e_saida_reais_e_mostra_consumo(ambiente, monkeypatch, capsys):
+    dados = sugestao_pedido.RespostaSugestao(
+        tipo="indefinido",
+        titulo=None,
+        campos=[],
+        selecoes=[],
+        trecho_valor=None,
+        trecho_data=None,
     )
-    assert reserva <= limites_ia.TETO_POR_CHAMADA
-
-
-def test_sucesso_mostra_consumo_sem_a_chave(ambiente, monkeypatch, capsys):
-    dados = verificar_ia.RespostaVerificacao(itens=[], observacao=None)
     resposta = RespostaIA(
         dados=dados,
         consumo=Consumo(entrada=99_999, saida=321, raciocinio=123),
         motivo_termino="stop",
     )
-    monkeypatch.setattr(ProvedorGroq, "gerar", lambda self, **argumentos: resposta)
+    chamadas = []
+
+    def gerar(self, **argumentos):
+        chamadas.append(argumentos)
+        return resposta
+
+    monkeypatch.setattr(ProvedorGroq, "gerar", gerar)
 
     verificar_ia.executar()
 
+    [chamada] = chamadas
+    assert chamada["instrucoes"] == sugestao_pedido.INSTRUCOES
+    assert chamada["modelo_resposta"] is sugestao_pedido.RespostaSugestao
+    assert chamada["max_saida"] == limites_ia.MAX_SAIDA_SUGESTAO
+    assert chamada["texto"] == sugestao_pedido.montar_mensagem(verificar_ia.montar_texto())
     saida = capsys.readouterr()
     for esperado in ("99999", "321", "123", "Motivo de término: stop", "ATENÇÃO", "IA OK"):
         assert esperado in saida.out

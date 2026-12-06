@@ -520,6 +520,16 @@ button.botao-perigo:disabled {
   border-bottom: 0;
 }
 
+/* Trechos do texto colado podem ter palavras enormes: não alargam a página. */
+.colar,
+.origem {
+  overflow-wrap: anywhere;
+}
+
+.app .colar .aviso {
+  margin-bottom: 0.75rem;
+}
+
 .conteudo .vazio {
   margin: 1rem 0;
 }
