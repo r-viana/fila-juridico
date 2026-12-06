@@ -229,6 +229,16 @@ def _tem_novidade(pedido: Pedido, quem_ve: Usuario) -> bool:
     return any(evento.autor_id != quem_ve.id and evento.id > visto for evento in pedido.eventos)
 
 
+def anexo_conferivel(codigo_tipo: str, tipo_mime: str) -> bool:
+    """PDF de um tipo de demanda que tem conferência de minuta."""
+    tipo = obter_tipo(codigo_tipo)
+    return (
+        tipo is not None
+        and bool(tipo.parte_conferencia)
+        and tipo_mime == validacao_arquivo.TIPO_MIME_PDF
+    )
+
+
 def detalhar_pedido(pedido: Pedido, quem_ve: Usuario) -> PedidoDetalhe:
     tipo = obter_tipo(pedido.tipo)
     return PedidoDetalhe(
@@ -276,6 +286,8 @@ def detalhar_pedido(pedido: Pedido, quem_ve: Usuario) -> PedidoDetalhe:
                 campo_rotulo=_rotulo_campo_anexo(pedido, anexo.campo),
                 nome=anexo.nome_original,
                 tamanho_bytes=anexo.tamanho_bytes,
+                conferivel=quem_ve.perfil == "juridico"
+                and anexo_conferivel(pedido.tipo, anexo.tipo_mime),
             )
             for anexo in pedido.anexos
         ],

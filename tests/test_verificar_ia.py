@@ -1,7 +1,7 @@
 import pytest
 
 from app import verificar_ia
-from app.servicos import limites_ia, sugestao_pedido
+from app.servicos import comparacao_minuta, limites_ia, sugestao_pedido
 from app.servicos.provedor_ia import (
     ChaveOuModeloRecusado,
     Consumo,
@@ -14,6 +14,7 @@ from app.servicos.provedor_ia import (
     RespostaIA,
     RespostaInutilizavel,
 )
+from app.tipos_demanda import obter_tipo
 from conftest import URL_BANCO_FALSA
 
 CHAVE_FALSA = "chave-falsa_de-teste-0123456789"
@@ -75,6 +76,44 @@ def test_chama_com_esquema_e_saida_reais_e_mostra_consumo(ambiente, monkeypatch,
     for esperado in ("99999", "321", "123", "Motivo de término: stop", "ATENÇÃO", "IA OK"):
         assert esperado in saida.out
     assert CHAVE_FALSA not in saida.out + saida.err
+
+
+def test_conferencia_usa_a_maior_parte_e_o_esquema_reais(ambiente, monkeypatch, capsys):
+    chamadas = []
+
+    def gerar(self, **argumentos):
+        chamadas.append(argumentos)
+        return RespostaIA(
+            dados=comparacao_minuta.RespostaConferencia(ocorrencias=[]),
+            consumo=Consumo(entrada=100, saida=50, raciocinio=None),
+            motivo_termino="stop",
+        )
+
+    monkeypatch.setattr(ProvedorGroq, "gerar", gerar)
+
+    verificar_ia.principal(["conferencia"])
+
+    [chamada] = chamadas
+    tipo = obter_tipo("contrato_fornecedor")
+    tamanho = comparacao_minuta.calcular_tamanho_parte(tipo)
+    assert len(verificar_ia.montar_texto_conferencia(tamanho)) == tamanho
+    assert chamada["instrucoes"] == comparacao_minuta.montar_instrucoes(tipo)
+    assert chamada["modelo_resposta"] is comparacao_minuta.RespostaConferencia
+    assert chamada["max_saida"] == limites_ia.MAX_SAIDA_CONFERENCIA
+    assert chamada["texto"] == comparacao_minuta.montar_mensagem(
+        verificar_ia.montar_texto_conferencia(tamanho)
+    )
+    saida = capsys.readouterr().out
+    assert str(tamanho) in saida and "IA OK" in saida
+
+
+def test_sem_argumento_roda_so_a_sugestao(monkeypatch):
+    pedidas = []
+    monkeypatch.setattr(verificar_ia, "executar", pedidas.append)
+
+    verificar_ia.principal([])
+
+    assert pedidas == ["sugestao"]
 
 
 @pytest.mark.parametrize(

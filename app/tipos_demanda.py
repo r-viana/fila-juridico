@@ -13,6 +13,10 @@ TipoCampo = Literal["texto", "texto_longo", "cnpj", "selecao", "arquivo"]
 # Mudar esta lista exige uma migração nova que recrie ck_pedidos_faixa_valor_valida.
 FaixaValor = Literal["ate_100_mil", "de_100_mil_a_1_milhao", "acima_1_milhao"]
 
+# Papel do campo na conferência da minuta (app/servicos/comparacao_minuta.py). O valor não
+# tem papel: vem de usa_faixa_valor.
+PapelConferencia = Literal["nome_parte", "cnpj", "vigencia"]
+
 # Risco jurídico do tipo; os pontos de cada nível ficam em app/servicos/prioridade.py.
 Risco = Literal["baixo", "medio", "alto"]
 
@@ -31,6 +35,7 @@ class CampoDemanda:
     obrigatorio: bool
     ajuda: str = ""
     opcoes: tuple[OpcaoSelecao, ...] = ()
+    papel_conferencia: PapelConferencia | None = None
 
 
 @dataclass(frozen=True)
@@ -53,6 +58,9 @@ class TipoDemanda:
     checklist: tuple[ItemChecklist, ...]
     # A faixa pede o valor de um ano, e não o total. Precisa concordar com o rótulo dela.
     faixa_valor_anual: bool = False
+    # Qual parte do contrato a IA deve extrair na conferência da minuta. Vazio: o tipo não é
+    # conferível.
+    parte_conferencia: str = ""
 
     @property
     def campo_arquivo(self) -> CampoDemanda | None:
@@ -84,9 +92,18 @@ TIPOS_DEMANDA: tuple[TipoDemanda, ...] = (
         rotulo_data_limite="Data-limite para assinatura (opcional)",
         usa_faixa_valor=True,
         rotulo_faixa_valor="Valor total do contrato",
+        parte_conferencia="a contratada (o fornecedor)",
         campos=(
-            CampoDemanda("razao_social", "Razão social do fornecedor", "texto", True),
-            CampoDemanda("cnpj", "CNPJ do fornecedor", "cnpj", True),
+            CampoDemanda(
+                "razao_social",
+                "Razão social do fornecedor",
+                "texto",
+                True,
+                papel_conferencia="nome_parte",
+            ),
+            CampoDemanda(
+                "cnpj", "CNPJ do fornecedor", "cnpj", True, papel_conferencia="cnpj"
+            ),
             CampoDemanda("objeto", "Objeto do contrato", "texto_longo", True),
             CampoDemanda(
                 "vigencia",
@@ -94,6 +111,7 @@ TIPOS_DEMANDA: tuple[TipoDemanda, ...] = (
                 "texto",
                 True,
                 ajuda="Ex.: 12 meses, com renovação automática",
+                papel_conferencia="vigencia",
             ),
             CampoDemanda(
                 "contrato_anterior",

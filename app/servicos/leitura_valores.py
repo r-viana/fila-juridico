@@ -1,4 +1,5 @@
-"""Leitura de quantia, data e CNPJ a partir de um trecho verificado. Funções puras.
+"""Leitura de quantia, vigência, data, CNPJ e nome a partir de um trecho verificado. Funções
+puras.
 
 Na dúvida, nada é lido: um campo vazio a pessoa preenche; um valor errado pode passar.
 """
@@ -7,6 +8,7 @@ import re
 import unicodedata
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from app.tipos_demanda import FaixaValor
 
@@ -66,6 +68,17 @@ _QUALIFICADOR_ANTES = re.compile(
 )
 
 _UNIDADE_TEMPO = r"(?:dias?|semanas?|meses|mes|anos?)\b"
+
+_DURACAO = re.compile(
+    rf"(?<![\d.,])(\d{{1,4}})(?:\s*\))?\s*(?:\([^)]*\)\s*)?({_UNIDADE_TEMPO})"
+)
+_INDETERMINADO = re.compile(r"\bindeterminad[oa]\b")
+# "1 ano e seis meses": a segunda parte do prazo, mesmo escrita por extenso.
+_DURACAO_COMPOSTA = re.compile(
+    r"\be\s+mei[oa]\b|\b(?:anos?|meses|mes)\s+e\s+(?:\w+\s+){0,3}(?:\([^)]*\)\s*)?"
+    r"(?:meses|mes|dias?|semanas?)\b"
+)
+VIGENCIA_INDETERMINADA = "indeterminado"
 
 _MESES = (
     "janeiro",
@@ -201,6 +214,39 @@ def vigencia_tem_qualificador_cortado(texto: str, inicio: int, fim: int) -> bool
     if re.match(rf"\s*e\s+(?:meio\b|meia\b|\d+\s*(?:\([^)]*\)\s*)?{_UNIDADE_TEMPO})", depois):
         return True
     return re.search(rf"\d\s*(?:\([^)]*\)\s*)?{_UNIDADE_TEMPO}\s+e\s*$", antes) is not None
+
+
+def ler_vigencia(trecho: str) -> int | Literal["indeterminado"] | None:
+    """Prazo em meses (de um número em algarismos, em meses ou anos) ou "indeterminado".
+    None se for ambíguo, ilegível ou em outra unidade.
+    """
+    simplificado = _simplificar(trecho)
+    duracoes = _DURACAO.findall(simplificado)
+    if _INDETERMINADO.search(simplificado):
+        return None if duracoes else VIGENCIA_INDETERMINADA
+    if len(duracoes) != 1 or _DURACAO_COMPOSTA.search(simplificado):
+        return None
+    numero, unidade = duracoes[0]
+    meses = int(numero)
+    if unidade.startswith("ano"):
+        meses *= 12
+    elif not unidade.startswith("mes"):
+        return None
+    return meses if meses > 0 else None
+
+
+# ---------------------------------------------------------------- nome
+
+_SOCIEDADE_ANONIMA = re.compile(r"\bs\s*[./]\s*a\b\.?|\bsociedade\s+anonima\b")
+
+
+def normalizar_razao_social(nome: str) -> str:
+    """Forma de comparação: sem acentos, caixa e pontuação; "Limitada" e "Sociedade Anônima"
+    como "ltda" e "sa".
+    """
+    simplificado = _SOCIEDADE_ANONIMA.sub(" sa ", _simplificar(nome))
+    simplificado = re.sub(r"\blimitada\b", "ltda", simplificado)
+    return " ".join(re.findall(r"[^\W_]+", simplificado))
 
 
 # ---------------------------------------------------------------- data

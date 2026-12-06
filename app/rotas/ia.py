@@ -1,16 +1,29 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.banco import obter_sessao
-from app.esquemas.ia import DadosSugestaoPedido, SituacaoIA, SugestaoPedido
+from app.esquemas.ia import (
+    ConferenciaPublica,
+    DadosSugestaoPedido,
+    SituacaoIA,
+    SugestaoPedido,
+)
 from app.modelos import Usuario
-from app.rotas.dependencias import exigir_perfil, exigir_solicitante, verificar_cabecalho_app
-from app.servicos import datas, limites_ia, sugestao_pedido
+from app.rotas.dependencias import (
+    Identificador,
+    exigir_perfil,
+    exigir_solicitante,
+    verificar_cabecalho_app,
+)
+from app.servicos import conferencia_minuta, datas, limites_ia, sugestao_pedido
 from app.servicos.apresentacao import eh_conta_apresentacao
+from app.servicos.armazenamento import Armazenamento, ErroArmazenamento, obter_armazenamento
+from app.servicos.pedidos import AnexoNaoEncontrado
 from app.servicos.provedor_ia import (
     ChaveOuModeloRecusado,
     ConteudoGrandeDemais,
@@ -21,10 +34,14 @@ from app.servicos.provedor_ia import (
     ProvedorInstavel,
     obter_provedor_ia,
 )
+from app.servicos.texto_pdf import DocumentoRecusado
 
 roteador = APIRouter(prefix="/api", tags=["ia"])
 
 LIMITE_BYTES_CORPO_SUGESTAO = 40_000
+# A conferência não recebe corpo, e o FastAPI só aplica o limite ao corpo que lê: um corpo
+# enviado aqui é ignorado sem ser carregado.
+LIMITE_BYTES_CORPO_CONFERENCIA = 1_000
 SEM_CACHE = {"Cache-Control": "no-store"}
 
 MENSAGEM_IA_INDISPONIVEL = "A IA está indisponível. Preencha o formulário normalmente."
@@ -34,6 +51,33 @@ MENSAGEM_CONTEUDO_GRANDE = "O texto é grande demais para a IA. Preencha o formu
 MENSAGEM_PROVEDOR_INSTAVEL = "A IA não respondeu. Você pode tentar de novo."
 MENSAGEM_FALHA_IA = "A IA não conseguiu analisar este conteúdo. Preencha o formulário."
 MENSAGEM_TEXTO_RECUSADO = "Confira o texto colado."
+MENSAGEM_CONFERENCIA_INDISPONIVEL = "A IA está indisponível. Confira o documento manualmente."
+MENSAGEM_CONFERENCIA_GRANDE = (
+    "O documento é grande demais para a IA. Confira o documento manualmente."
+)
+MENSAGEM_FALHA_CONFERENCIA = (
+    "A IA não conseguiu analisar este documento. Confira o documento manualmente."
+)
+MENSAGEM_ANEXO_NAO_ENCONTRADO = "Anexo não encontrado."
+MENSAGEM_ANEXO_NAO_CONFERIVEL = "Este anexo não pode ser conferido."
+MENSAGEM_FALHA_DOWNLOAD = "Não foi possível baixar o anexo agora."
+
+
+@dataclass(frozen=True)
+class MensagensIA:
+    """O que muda entre as funcionalidades na tradução dos erros."""
+
+    indisponivel: str
+    grande: str
+    falha: str
+
+
+MENSAGENS_SUGESTAO = MensagensIA(
+    MENSAGEM_IA_INDISPONIVEL, MENSAGEM_CONTEUDO_GRANDE, MENSAGEM_FALHA_IA
+)
+MENSAGENS_CONFERENCIA = MensagensIA(
+    MENSAGEM_CONFERENCIA_INDISPONIVEL, MENSAGEM_CONFERENCIA_GRANDE, MENSAGEM_FALHA_CONFERENCIA
+)
 
 
 def _falha(codigo: int, detalhe: object) -> HTTPException:
@@ -46,7 +90,7 @@ def _falha_de_limite(aguardar_segundos: int) -> HTTPException:
 
 
 @contextmanager
-def _traduzir_erros_ia() -> Iterator[None]:
+def _traduzir_erros_ia(mensagens: MensagensIA = MENSAGENS_SUGESTAO) -> Iterator[None]:
     try:
         yield
     except limites_ia.LimiteExcedido as erro:
@@ -54,16 +98,16 @@ def _traduzir_erros_ia() -> Iterator[None]:
     except LimiteDoProvedor as erro:
         raise _falha_de_limite(erro.aguardar_segundos) from None
     except (IANaoConfigurada, ChaveOuModeloRecusado, limites_ia.IAFechada):
-        raise _falha(503, MENSAGEM_IA_INDISPONIVEL) from None
+        raise _falha(503, mensagens.indisponivel) from None
     except limites_ia.TravaNaoObtida:
         raise _falha(503, MENSAGEM_IA_OCUPADA) from None
     except ConteudoGrandeDemais:
-        raise _falha(413, MENSAGEM_CONTEUDO_GRANDE) from None
+        raise _falha(413, mensagens.grande) from None
     except ProvedorInstavel:
         raise _falha(503, MENSAGEM_PROVEDOR_INSTAVEL) from None
     # Esquema recusado e resposta cortada ou inválida: repetir não adianta.
     except ErroIA:
-        raise _falha(502, MENSAGEM_FALHA_IA) from None
+        raise _falha(502, mensagens.falha) from None
 
 
 def exigir_solicitante_com_ia(
@@ -114,3 +158,61 @@ def sugerir_preenchimento(
         raise _falha(
             422, {"mensagem": MENSAGEM_TEXTO_RECUSADO, "erros": {"texto": erro.mensagem}}
         ) from None
+
+
+# ---------------------------------------------------------------- conferência da minuta
+
+exigir_juridico = exigir_perfil("juridico")
+
+
+@contextmanager
+def _traduzir_erros_anexo() -> Iterator[None]:
+    try:
+        yield
+    except AnexoNaoEncontrado:
+        raise _falha(404, MENSAGEM_ANEXO_NAO_ENCONTRADO) from None
+    except conferencia_minuta.AnexoNaoConferivel:
+        raise _falha(422, MENSAGEM_ANEXO_NAO_CONFERIVEL) from None
+    except DocumentoRecusado as erro:
+        raise _falha(422, erro.mensagem) from None
+    except ErroArmazenamento:
+        raise _falha(503, MENSAGEM_FALHA_DOWNLOAD) from None
+
+
+# GET sem efeito colateral: não baixa o PDF, não gasta cota e funciona sem a chave da IA.
+@roteador.get("/anexos/{anexo_id}/conferencia", response_model=ConferenciaPublica)
+def consultar_conferencia(
+    anexo_id: Identificador,
+    resposta: Response,
+    usuario: Annotated[Usuario, Depends(exigir_juridico)],
+    sessao: Annotated[Session, Depends(obter_sessao)],
+) -> ConferenciaPublica:
+    resposta.headers.update(SEM_CACHE)
+    with _traduzir_erros_anexo():
+        alvo = conferencia_minuta.buscar_alvo(sessao, anexo_id, usuario)
+        return conferencia_minuta.consultar_conferencia(sessao, usuario.id, alvo)
+
+
+# Processa a próxima parte pendente: o cliente não escolhe qual.
+@roteador.post(
+    "/anexos/{anexo_id}/conferencia",
+    response_model=ConferenciaPublica,
+    max_body_size=LIMITE_BYTES_CORPO_CONFERENCIA,
+)
+def conferir_proxima_parte(
+    anexo_id: Identificador,
+    resposta: Response,
+    usuario: Annotated[Usuario, Depends(exigir_juridico)],
+    _cabecalho: Annotated[None, Depends(verificar_cabecalho_app)],
+    sessao: Annotated[Session, Depends(obter_sessao)],
+    provedor: Annotated[ProvedorIA, Depends(obter_provedor_ia)],
+    armazenamento: Annotated[Armazenamento, Depends(obter_armazenamento)],
+) -> ConferenciaPublica:
+    resposta.headers.update(SEM_CACHE)
+    # Lido antes dos rollbacks do serviço, que expiram o objeto.
+    usuario_id = usuario.id
+    with _traduzir_erros_anexo(), _traduzir_erros_ia(MENSAGENS_CONFERENCIA):
+        alvo = conferencia_minuta.buscar_alvo(sessao, anexo_id, usuario)
+        return conferencia_minuta.processar_proxima_parte(
+            sessao, usuario_id, alvo, provedor, armazenamento
+        )

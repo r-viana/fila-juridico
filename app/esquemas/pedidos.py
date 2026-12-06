@@ -100,6 +100,8 @@ class AnexoPublico(BaseModel):
     campo_rotulo: str | None
     nome: str
     tamanho_bytes: int
+    # Só para o Jurídico: o servidor decide em qual anexo aparece o botão de conferir.
+    conferivel: bool
 
 
 class PedidoDetalhe(BaseModel):

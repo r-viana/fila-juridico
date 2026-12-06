@@ -74,6 +74,8 @@ class Usuario(Base):
 # Tipo base de produção (JSONB), com JSON no SQLite dos testes: o alembic check compara
 # JSONB com JSONB.
 TipoJson = JSONB().with_variant(JSON(), "sqlite")
+# Aqui None vira NULL do SQL, e não o "null" do JSON: é o que marca a parte em andamento.
+TipoJsonAnulavel = JSONB(none_as_null=True).with_variant(JSON(none_as_null=True), "sqlite")
 
 
 class Apresentacao(Base):
@@ -253,3 +255,29 @@ class Anexo(Base):
     pedido: Mapped[Pedido] = relationship(back_populates="anexos")
     evento: Mapped[Evento] = relationship(back_populates="anexos")
     enviado_por: Mapped[Usuario] = relationship()
+
+
+class ParteConferencia(Base):
+    """Uma parte da conferência da minuta: nasce como reivindicação e recebe a extração uma
+    única vez. O texto do PDF não é gravado.
+    """
+
+    __tablename__ = "partes_conferencia"
+
+    anexo_id: Mapped[int] = mapped_column(
+        ForeignKey("anexos.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    indice: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    total: Mapped[int] = mapped_column(Integer)
+    # Muda com o modelo, as instruções, o esquema, a divisão ou o pypdf.
+    assinatura: Mapped[str] = mapped_column(String(64))
+    paginas: Mapped[list[int]] = mapped_column(TipoJson)
+    paginas_sem_texto: Mapped[list[int]] = mapped_column(TipoJson)
+    # Nulo: parte em andamento.
+    extracao: Mapped[dict[str, Any] | None] = mapped_column(TipoJsonAnulavel)
+    reivindicacao: Mapped[str] = mapped_column(String(36))
+    reivindicada_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    modelo: Mapped[str] = mapped_column(String(60))
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

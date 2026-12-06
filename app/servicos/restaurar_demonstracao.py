@@ -23,7 +23,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from app.demonstracao import SENHA_DEMONSTRACAO
-from app.modelos import Anexo, Evento, Pedido, Usuario
+from app.modelos import Anexo, Evento, ParteConferencia, Pedido, Usuario
 from app.servicos.apresentacao import desligar_na_restauracao
 from app.servicos.armazenamento import (
     Armazenamento,
@@ -44,18 +44,23 @@ logger = logging.getLogger(__name__)
 ORCAMENTO_LIMPEZA_SEGUNDOS = 20
 FALHAS_SEGUIDAS_MAXIMAS = 3
 
-# lock_timeout vale para cada espera, ou seja, para cada uma das cinco tabelas: o pior
-# caso da trava é de cerca de 25 s.
+# lock_timeout vale para cada espera, ou seja, para cada uma das seis tabelas: o pior
+# caso da trava é de cerca de 30 s.
 # A ordem das tabelas é a mesma em que as ações escrevem: apresentacao (só nas escritas da
 # conta da demonstração ao vivo, sempre antes de tocar em pedidos), depois pedidos (SELECT
 # FOR UPDATE ou INSERT) e usuarios por último (checagem de chave estrangeira). Travar usuarios
 # antes daria deadlock: o restaurar esperaria por pedidos enquanto uma ação em andamento,
 # já com a trava em pedidos, esperaria por usuarios.
+# partes_conferencia vem antes de anexos: a reivindicação de uma parte escreve nela e só então
+# confere a chave estrangeira.
 # EXCLUSIVE deixa as leituras continuarem e faz as escritas esperarem.
 COMANDOS_TRAVA_POSTGRESQL = (
     "SET LOCAL lock_timeout = '5s'",
     "SET LOCAL idle_in_transaction_session_timeout = '30s'",
-    "LOCK TABLE apresentacao, pedidos, eventos, anexos, usuarios IN EXCLUSIVE MODE",
+    (
+        "LOCK TABLE apresentacao, pedidos, eventos, partes_conferencia, anexos, usuarios "
+        "IN EXCLUSIVE MODE"
+    ),
 )
 
 
@@ -165,6 +170,8 @@ def restaurar_demonstracao(
             sessao.execute(text(comando))
         # Lidos depois da trava: nenhum anexo nasce entre esta leitura e o apagamento.
         caminhos_antigos = list(sessao.scalars(select(Anexo.caminho)))
+        # Explícito, sem depender da cascata: os resultados guardados somem com os anexos.
+        _apagar_em_lote(sessao, delete(ParteConferencia))
         _apagar_em_lote(sessao, delete(Anexo))
         _apagar_em_lote(sessao, delete(Evento))
         pedidos_apagados = _apagar_em_lote(sessao, delete(Pedido))

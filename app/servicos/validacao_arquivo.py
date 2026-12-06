@@ -24,8 +24,10 @@ COTA_TOTAL_BYTES = 300 * 1024 * 1024
 
 TAMANHO_MAXIMO_NOME = 255
 
+TIPO_MIME_PDF = "application/pdf"
+
 TIPOS_ARQUIVO_PERMITIDOS: dict[str, str] = {
-    "pdf": "application/pdf",
+    "pdf": TIPO_MIME_PDF,
     "doc": "application/msword",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 }

@@ -1,15 +1,21 @@
 """Confere a chave da Groq e a maior chamada real de cada funcionalidade de IA.
 
-Uso local, pelo usuário: python -m app.verificar_ia
-Faz uma chamada real, que consome cota. Não acessa o banco e nunca imprime a chave.
-Hoje só existe a sugestão de preenchimento (instruções, esquema e teto de saída são os dela).
+Uso local, pelo usuário:
+    python -m app.verificar_ia               (sugestão de preenchimento)
+    python -m app.verificar_ia conferencia   (maior parte da conferência da minuta)
+Cada execução faz uma chamada real, que consome cota; as duas seguidas tenderiam a passar do
+limite de tokens por minuto, então espere um minuto entre elas. Não acessa o banco e nunca
+imprime a chave.
 """
 
+import argparse
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 from itertools import count
 
 from app.configuracoes import obter_configuracoes
-from app.servicos import limites_ia, sugestao_pedido
+from app.servicos import comparacao_minuta, limites_ia, sugestao_pedido
 from app.servicos.provedor_ia import (
     MODELO,
     ChaveOuModeloRecusado,
@@ -21,9 +27,16 @@ from app.servicos.provedor_ia import (
     LimiteDoProvedor,
     ProvedorGroq,
     ProvedorInstavel,
+    RespostaEstrita,
     RespostaInutilizavel,
     serializar_esquema,
 )
+from app.tipos_demanda import obter_tipo
+
+SUGESTAO = "sugestao"
+CONFERENCIA = "conferencia"
+# O único tipo conferível hoje.
+CODIGO_TIPO_CONFERIDO = "contrato_fornecedor"
 
 
 def montar_texto(tamanho: int = sugestao_pedido.TAMANHO_MAXIMO_TEXTO) -> str:
@@ -46,6 +59,75 @@ def montar_texto(tamanho: int = sugestao_pedido.TAMANHO_MAXIMO_TEXTO) -> str:
         partes.append(paragrafo)
         acumulado += len(paragrafo)
     return "".join(partes)[:tamanho]
+
+
+def montar_texto_conferencia(tamanho: int) -> str:
+    """Minuta fictícia com exatamente `tamanho` caracteres, como a maior parte de um PDF."""
+    partes = [
+        "MINUTA DE CONTRATO DE PRESTAÇÃO DE SERVIÇOS (documento fictício)\n"
+        "Contratante: Empresa Exemplo Ltda. Contratada: Empresa Fictícia de Testes Ltda., "
+        "CNPJ 12.345.678/0001-95.\n"
+        "O valor total do contrato é de R$ 120.000,00. A vigência é de 12 meses.\n"
+    ]
+    acumulado = len(partes[0])
+    for numero in count(1):
+        if acumulado >= tamanho:
+            break
+        paragrafo = (
+            f"Cláusula {numero}: a contratada manterá cópia de segurança diária, comunicará "
+            "falhas à contratante em até uma hora e tratará os dados recebidos com "
+            "confidencialidade durante toda a execução dos serviços.\n"
+        )
+        partes.append(paragrafo)
+        acumulado += len(paragrafo)
+    return "".join(partes)[:tamanho]
+
+
+@dataclass(frozen=True)
+class _Chamada:
+    """A maior chamada de uma funcionalidade, com o esquema e o teto de saída reais."""
+
+    descricao: str
+    operacao: str
+    instrucoes: str
+    mensagem: str
+    modelo_resposta: type[RespostaEstrita]
+    max_saida: int
+    resumir: Callable[[RespostaEstrita], str]
+
+
+def _montar_chamada_sugestao() -> _Chamada:
+    return _Chamada(
+        descricao=(
+            "Sugestão de preenchimento com texto fictício de "
+            f"{sugestao_pedido.TAMANHO_MAXIMO_TEXTO} caracteres."
+        ),
+        operacao=sugestao_pedido.OPERACAO,
+        instrucoes=sugestao_pedido.INSTRUCOES,
+        mensagem=sugestao_pedido.montar_mensagem(montar_texto()),
+        modelo_resposta=sugestao_pedido.RespostaSugestao,
+        max_saida=limites_ia.MAX_SAIDA_SUGESTAO,
+        resumir=lambda dados: (
+            f"tipo {dados.tipo}, com {len(dados.campos) + len(dados.selecoes)} item(ns)"
+        ),
+    )
+
+
+def _montar_chamada_conferencia() -> _Chamada:
+    tipo = obter_tipo(CODIGO_TIPO_CONFERIDO)
+    tamanho = comparacao_minuta.calcular_tamanho_parte(tipo)
+    return _Chamada(
+        descricao=f"Conferência da minuta com uma parte fictícia de {tamanho} caracteres.",
+        operacao=comparacao_minuta.OPERACAO,
+        instrucoes=comparacao_minuta.montar_instrucoes(tipo),
+        mensagem=comparacao_minuta.montar_mensagem(montar_texto_conferencia(tamanho)),
+        modelo_resposta=comparacao_minuta.RespostaConferencia,
+        max_saida=limites_ia.MAX_SAIDA_CONFERENCIA,
+        resumir=lambda dados: f"com {len(dados.ocorrencias)} ocorrência(s)",
+    )
+
+
+_MONTADORES = {SUGESTAO: _montar_chamada_sugestao, CONFERENCIA: _montar_chamada_conferencia}
 
 
 def descrever_falha(erro: ErroIA) -> str:
@@ -105,43 +187,46 @@ def _imprimir_consumo(consumo: Consumo | None, estimativa: int, max_saida: int) 
         )
 
 
-def executar() -> None:
+def executar(funcionalidade: str = SUGESTAO) -> None:
     chave = obter_configuracoes().groq_api_key
     if chave is None:
         print(descrever_falha(IANaoConfigurada()), file=sys.stderr)
         sys.exit(1)
 
-    mensagem = sugestao_pedido.montar_mensagem(montar_texto())
-    max_saida = limites_ia.MAX_SAIDA_SUGESTAO
+    chamada = _MONTADORES[funcionalidade]()
     estimativa = limites_ia.estimar_tokens(
-        sugestao_pedido.INSTRUCOES,
-        serializar_esquema(sugestao_pedido.RespostaSugestao),
-        mensagem,
+        chamada.instrucoes,
+        serializar_esquema(chamada.modelo_resposta),
+        chamada.mensagem,
     )
-    print(
-        f"Modelo: {MODELO}. Sugestão de preenchimento com texto fictício de "
-        f"{sugestao_pedido.TAMANHO_MAXIMO_TEXTO} caracteres."
-    )
+    print(f"Modelo: {MODELO}. {chamada.descricao}")
 
     try:
         resposta = ProvedorGroq(chave).gerar(
-            operacao=sugestao_pedido.OPERACAO,
-            instrucoes=sugestao_pedido.INSTRUCOES,
-            texto=mensagem,
-            modelo_resposta=sugestao_pedido.RespostaSugestao,
-            max_saida=max_saida,
+            operacao=chamada.operacao,
+            instrucoes=chamada.instrucoes,
+            texto=chamada.mensagem,
+            modelo_resposta=chamada.modelo_resposta,
+            max_saida=chamada.max_saida,
         )
     except ErroIA as erro:
         print(f"Falhou: {descrever_falha(erro)}", file=sys.stderr)
         if erro.consumo is not None:
-            _imprimir_consumo(erro.consumo, estimativa, max_saida)
+            _imprimir_consumo(erro.consumo, estimativa, chamada.max_saida)
         sys.exit(1)
 
-    _imprimir_consumo(resposta.consumo, estimativa, max_saida)
+    _imprimir_consumo(resposta.consumo, estimativa, chamada.max_saida)
     print(f"Motivo de término: {resposta.motivo_termino}")
-    itens = len(resposta.dados.campos) + len(resposta.dados.selecoes)
-    print(f"IA OK: saída estruturada válida, tipo {resposta.dados.tipo}, com {itens} item(ns).")
+    print(f"IA OK: saída estruturada válida, {chamada.resumir(resposta.dados)}.")
+
+
+def principal(argumentos: list[str] | None = None) -> None:
+    analisador = argparse.ArgumentParser(prog="python -m app.verificar_ia")
+    analisador.add_argument(
+        "funcionalidade", nargs="?", choices=tuple(_MONTADORES), default=SUGESTAO
+    )
+    executar(analisador.parse_args(argumentos).funcionalidade)
 
 
 if __name__ == "__main__":
-    executar()
+    principal()

@@ -90,7 +90,9 @@ def test_pedido_valido_com_pdf(
     ]
     assert len(dados["anexos"]) == 1
     anexo_publico = dados["anexos"][0]
-    assert set(anexo_publico) == {"id", "campo_rotulo", "nome", "tamanho_bytes"}
+    assert set(anexo_publico) == {"id", "campo_rotulo", "nome", "tamanho_bytes", "conferivel"}
+    # O botão de conferir é só do Jurídico.
+    assert anexo_publico["conferivel"] is False
     assert anexo_publico["campo_rotulo"] == "Minuta do contrato"
     assert anexo_publico["nome"] == "segredo.pdf"
     assert anexo_publico["tamanho_bytes"] == len(PDF_MINIMO)

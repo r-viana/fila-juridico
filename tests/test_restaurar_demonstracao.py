@@ -1,5 +1,5 @@
 import logging
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine, delete, event, func, select, text
@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.demonstracao import CONTAS_DEMONSTRACAO, SENHA_DEMONSTRACAO
-from app.modelos import Anexo, Base, Evento, Pedido, Usuario
+from app.modelos import Anexo, Base, Evento, ParteConferencia, Pedido, Usuario
 from app.servicos import restaurar_demonstracao as servico
 from app.servicos import validacao_arquivo
 from app.servicos.armazenamento import ArmazenamentoNaoConfigurado, ErroArmazenamento
@@ -127,6 +127,34 @@ def test_chaves_estrangeiras_estao_ligadas(fabrica_teste, estado_sujo):
         assert sessao.scalar(text("PRAGMA foreign_keys")) == 1
         with pytest.raises(IntegrityError):
             sessao.execute(delete(Usuario).where(Usuario.protegido.is_(False)))
+
+
+def test_restaurar_apaga_os_resultados_da_conferencia(
+    fabrica_teste, estado_sujo, armazenamento_falso
+):
+    administrador_id, _ = estado_sujo
+    with fabrica_teste() as sessao:
+        anexo_id = sessao.scalar(select(Anexo.id).limit(1))
+        sessao.add(
+            ParteConferencia(
+                anexo_id=anexo_id,
+                indice=0,
+                total=1,
+                assinatura="a" * 64,
+                paginas=[1],
+                paginas_sem_texto=[],
+                extracao={"ocorrencias": [], "cnpjs": []},
+                reivindicacao="reivindicacao",
+                reivindicada_em=datetime(2026, 12, 4, tzinfo=UTC),
+                modelo="modelo",
+            )
+        )
+        sessao.commit()
+
+    restaurar(fabrica_teste, administrador_id, armazenamento_falso)
+
+    with fabrica_teste() as sessao:
+        assert sessao.scalar(select(func.count()).select_from(ParteConferencia)) == 0
 
 
 def test_estado_sujo_volta_ao_inicial(fabrica_teste, estado_sujo, armazenamento_falso):
@@ -400,7 +428,7 @@ def test_trava_vem_antes_de_tudo_e_os_apagamentos_seguem_a_ordem(
 
     assert tuple(executados[:2]) == comandos_falsos
     apagados = [comando.split()[2] for comando in executados if comando.startswith("DELETE")]
-    assert apagados == ["anexos", "eventos", "pedidos", "usuarios"]
+    assert apagados == ["partes_conferencia", "anexos", "eventos", "pedidos", "usuarios"]
 
 
 def test_comandos_de_trava_no_postgresql():
@@ -412,7 +440,8 @@ def test_comandos_de_trava_no_postgresql():
     assert comandos == (
         "SET LOCAL lock_timeout = '5s'",
         "SET LOCAL idle_in_transaction_session_timeout = '30s'",
-        "LOCK TABLE apresentacao, pedidos, eventos, anexos, usuarios IN EXCLUSIVE MODE",
+        "LOCK TABLE apresentacao, pedidos, eventos, partes_conferencia, anexos, usuarios "
+        "IN EXCLUSIVE MODE",
     )
 
 

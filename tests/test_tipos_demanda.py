@@ -55,3 +55,18 @@ def test_cada_tipo_tem_no_maximo_um_campo_arquivo():
 def test_obter_tipo():
     assert obter_tipo("parecer").rotulo == "Parecer / consulta jurídica"
     assert obter_tipo("inexistente") is None
+
+
+def test_so_o_contrato_com_fornecedor_e_conferivel():
+    conferiveis = {tipo.codigo for tipo in TIPOS_DEMANDA if tipo.parte_conferencia}
+    assert conferiveis == {"contrato_fornecedor"}
+
+    for tipo in TIPOS_DEMANDA:
+        papeis = [campo.papel_conferencia for campo in tipo.campos if campo.papel_conferencia]
+        assert len(set(papeis)) == len(papeis), tipo.codigo
+        assert bool(papeis) == bool(tipo.parte_conferencia), tipo.codigo
+    assert {
+        campo.codigo: campo.papel_conferencia
+        for campo in obter_tipo("contrato_fornecedor").campos
+        if campo.papel_conferencia
+    } == {"razao_social": "nome_parte", "cnpj": "cnpj", "vigencia": "vigencia"}

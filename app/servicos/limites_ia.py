@@ -165,8 +165,8 @@ def travar_controle(sessao: Session) -> None:
         raise IAFechada()
 
 
-def conferir_limites(sessao: Session, usuario_id: int, tokens: int) -> None:
-    """Chamar com controle_ia travada, senão duas reservas passam pela mesma soma."""
+def calcular_espera_atual(sessao: Session, usuario_id: int, tokens: int) -> int:
+    """calcular_espera sobre os usos gravados. Só lê."""
     agora = datas.agora_utc()
     linhas = sessao.execute(
         select(UsoIA.usuario_id, UsoIA.tokens, UsoIA.criado_em).where(
@@ -177,7 +177,14 @@ def conferir_limites(sessao: Session, usuario_id: int, tokens: int) -> None:
         RegistroUso(linha.usuario_id, linha.tokens, _com_fuso(linha.criado_em))
         for linha in linhas
     ]
-    espera = calcular_espera(usos, usuario_id, tokens, agora)
+    return calcular_espera(usos, usuario_id, tokens, agora)
+
+
+def conferir_limites(sessao: Session, usuario_id: int, tokens: int) -> None:
+    """Para reservar, chamar com controle_ia travada, senão duas reservas passam pela mesma
+    soma.
+    """
+    espera = calcular_espera_atual(sessao, usuario_id, tokens)
     if espera > 0:
         raise LimiteExcedido(espera)
 
