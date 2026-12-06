@@ -430,12 +430,6 @@ button.botao-perigo:disabled {
   text-align: left;
 }
 
-.tabela-fila tr.bloco.meu th {
-  background: var(--acao);
-  border-bottom-color: var(--acao);
-  color: #fff;
-}
-
 .tabela-fila tr.grupo th {
   padding: 0.35rem 0.6rem;
   border-bottom: 1px solid var(--linha);

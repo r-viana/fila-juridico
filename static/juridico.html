@@ -122,7 +122,7 @@
           </thead>
           <template x-for="secao in secoesVisiveis" :key="secao.codigo">
             <tbody>
-              <tr class="bloco" :class="{ meu: secao.blocoMeu }" x-show="secao.cabecalhoBloco">
+              <tr class="bloco" x-show="secao.cabecalhoBloco">
                 <th colspan="5" scope="colgroup" x-text="secao.bloco"></th>
               </tr>
               <tr class="grupo">
