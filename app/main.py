@@ -11,6 +11,7 @@ from app.rotas import (
     autenticacao,
     demonstracao,
     fila,
+    ia,
     paginas,
     pedidos,
     saude,
@@ -32,6 +33,7 @@ app.include_router(fila.roteador)
 app.include_router(acoes.roteador)
 app.include_router(demonstracao.roteador)
 app.include_router(apresentacao.roteador)
+app.include_router(ia.roteador)
 app.include_router(paginas.roteador)
 
 # Tudo em static/ é público e servido pela CDN, sem middleware nem Depends;

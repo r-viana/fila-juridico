@@ -15,8 +15,9 @@ from sqlalchemy.pool import StaticPool
 from app.banco import obter_sessao
 from app.configuracoes import Configuracoes, obter_configuracoes
 from app.main import app
-from app.modelos import Apresentacao, Base, Evento, Pedido, Usuario
+from app.modelos import Apresentacao, Base, ControleIA, Evento, Pedido, Usuario
 from app.servicos.armazenamento import ErroArmazenamento, obter_armazenamento
+from app.servicos.provedor_ia import Consumo, RespostaIA, obter_provedor_ia
 from app.servicos.senhas import gerar_hash_senha
 
 SEGREDO_SESSAO_TESTE = "segredo-de-teste-fixo-com-mais-de-32-caracteres"
@@ -39,6 +40,7 @@ def bloquear_env(monkeypatch):
     monkeypatch.setitem(Configuracoes.model_config, "env_file", None)
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("SUPABASE_CHAVE_SECRETA", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     # O psycopg conecta pela libpq, fora do bloqueio de socket: sem a URL, não há como um
     # teste alcançar o banco real.
     monkeypatch.delenv("DATABASE_URL", raising=False)
@@ -94,6 +96,11 @@ def semear_apresentacao(motor):
         conexao.execute(Apresentacao.__table__.insert().values(id=1))
 
 
+def semear_controle_ia(motor):
+    with motor.begin() as conexao:
+        conexao.execute(ControleIA.__table__.insert().values(id=1))
+
+
 @pytest.fixture
 def motor_teste():
     # StaticPool: o TestClient roda a rota em outra thread, e o SQLite em memória
@@ -103,6 +110,7 @@ def motor_teste():
     )
     Base.metadata.create_all(motor)
     semear_apresentacao(motor)
+    semear_controle_ia(motor)
     yield motor
     motor.dispose()
 
@@ -237,6 +245,32 @@ def armazenamento_falso():
     app.dependency_overrides[obter_armazenamento] = lambda: falso
     yield falso
     app.dependency_overrides.pop(obter_armazenamento, None)
+
+
+class ProvedorIAFalso:
+    """Devolve `dados` (um modelo de resposta) ou levanta `erro`, guardando cada chamada."""
+
+    disponivel = True
+
+    def __init__(self):
+        self.chamadas: list[dict] = []
+        self.dados = None
+        self.erro = None
+        self.consumo = Consumo(entrada=100, saida=50, raciocinio=20)
+
+    def gerar(self, **argumentos):
+        self.chamadas.append(argumentos)
+        if self.erro is not None:
+            raise self.erro
+        return RespostaIA(dados=self.dados, consumo=self.consumo, motivo_termino="stop")
+
+
+@pytest.fixture
+def provedor_ia_falso():
+    falso = ProvedorIAFalso()
+    app.dependency_overrides[obter_provedor_ia] = lambda: falso
+    yield falso
+    app.dependency_overrides.pop(obter_provedor_ia, None)
 
 
 _CORPOS_VALIDOS = {

@@ -50,4 +50,5 @@ def test_toda_rota_da_api_fora_da_lista_publica_exige_login(cliente_com_banco):
 
     assert len(verificadas) >= 17
     assert ("GET", "/api/anexos/{anexo_id}") in verificadas
+    assert ("GET", "/api/ia/situacao") in verificadas
     assert ("POST", "/api/demonstracao/restaurar") in verificadas

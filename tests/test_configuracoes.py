@@ -60,6 +60,7 @@ VARIAVEIS_OPCIONAIS = (
     "ADMIN_SENHA",
     "SUPABASE_URL",
     "SUPABASE_CHAVE_SECRETA",
+    "GROQ_API_KEY",
 )
 
 
@@ -87,6 +88,7 @@ def test_linhas_vazias_no_env_viram_none(tmp_path, monkeypatch):
     assert configuracoes.admin_senha is None
     assert configuracoes.supabase_url is None
     assert configuracoes.supabase_chave_secreta is None
+    assert configuracoes.groq_api_key is None
 
 
 def test_valores_so_com_espacos_viram_none(ambiente_sem_opcionais, monkeypatch):
@@ -192,3 +194,34 @@ def test_chave_supabase_nao_aparece_no_repr(ambiente_sem_opcionais, monkeypatch)
     assert configuracoes.supabase_chave_secreta.get_secret_value() == CHAVE_SUPABASE_SENTINELA
     assert CHAVE_SUPABASE_SENTINELA not in repr(configuracoes)
     assert CHAVE_SUPABASE_SENTINELA not in str(configuracoes)
+
+
+CHAVE_GROQ_FALSA = "chave-falsa_de-teste-0123456789"
+
+
+def test_chave_groq_valida_e_aceita_sem_espacos_e_sem_aparecer(ambiente_sem_opcionais, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", f"  {CHAVE_GROQ_FALSA}\n")
+
+    configuracoes = Configuracoes(_env_file=None)
+
+    assert configuracoes.groq_api_key.get_secret_value() == CHAVE_GROQ_FALSA
+    assert CHAVE_GROQ_FALSA not in repr(configuracoes)
+
+
+@pytest.mark.parametrize(
+    "chave",
+    [
+        "   ",
+        "a" * 19,
+        "a" * 201,
+        "chave com espaco no meio 0123456789",
+        "chave-com-controle\x07-0123456789",
+        "chave-com-quebra\r\nX-Outro: 0123456789",
+        "chave-com-acentuação-0123456789",
+    ],
+    ids=["espacos", "curta", "longa", "espaco", "controle", "quebra", "acento"],
+)
+def test_chave_groq_invalida_desliga_sem_erro(ambiente_sem_opcionais, monkeypatch, chave):
+    monkeypatch.setenv("GROQ_API_KEY", chave)
+
+    assert Configuracoes(_env_file=None).groq_api_key is None

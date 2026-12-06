@@ -504,7 +504,17 @@ ROTAS_DA_CONTA = {
     ("GET", "/api/anexos/{anexo_id}"),
     # Recusada com 403 no serviço (corpo válido): ver o teste do cancelamento.
     ("POST", "/api/pedidos/{pedido_id}/cancelar"),
+    # Responde só que a IA está indisponível para ela (test_conta_nao_tem_ia).
+    ("GET", "/api/ia/situacao"),
 }
+
+
+def test_conta_nao_tem_ia(na_apresentacao, provedor_ia_falso, criar_usuario):
+    assert na_apresentacao.get("/api/ia/situacao").json() == {"disponivel": False}
+
+    # Controle: com o mesmo provedor, um solicitante comum tem.
+    logar(na_apresentacao, criar_usuario("solicitante"))
+    assert na_apresentacao.get("/api/ia/situacao").json() == {"disponivel": True}
 
 
 def test_guarda_rotas_alcancadas_pela_conta(na_apresentacao):

@@ -22,6 +22,11 @@ from app.dominio_pedidos import AJUSTES_NOVOS, AJUSTES_PRIORIDADE, STATUS_PEDIDO
 from app.perfis import AREAS, PERFIS
 from app.tipos_demanda import CODIGOS_FAIXA_VALOR
 
+FUNCIONALIDADE_SUGESTAO_PEDIDO = "sugestao_pedido"
+FUNCIONALIDADE_CONFERENCIA_MINUTA = "conferencia_minuta"
+# Mudar esta lista exige uma migração que recrie ck_usos_ia_funcionalidade_valida.
+FUNCIONALIDADES_IA = (FUNCIONALIDADE_SUGESTAO_PEDIDO, FUNCIONALIDADE_CONFERENCIA_MINUTA)
+
 # Nomes previsíveis para as restrições: a migração escrita à mão usa os mesmos nomes,
 # e o alembic check compara as duas coisas.
 CONVENCAO_NOMES = {
@@ -92,6 +97,39 @@ class Apresentacao(Base):
     limite_pedidos: Mapped[int] = mapped_column(Integer, server_default=text("30"))
     # Início da rodada atual: delimita a contagem dos limites e o que a conta enxerga.
     ligada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ControleIA(Base):
+    """Trava das reservas de uso da IA. Uma única linha (id=1), inserida pela migração.
+
+    Sem a linha, a IA fica fechada.
+    """
+
+    __tablename__ = "controle_ia"
+    __table_args__ = (CheckConstraint("id = 1", name="linha_unica"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+
+
+class UsoIA(Base):
+    """Uma linha por tentativa de chamada. O restaurar não a apaga."""
+
+    __tablename__ = "usos_ia"
+    __table_args__ = (
+        CheckConstraint(
+            f"funcionalidade IN ({_montar_lista_sql(FUNCIONALIDADES_IA)})",
+            name="funcionalidade_valida",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Sem chave estrangeira: a cota gasta continua contando depois de o usuário ser apagado.
+    usuario_id: Mapped[int] = mapped_column(Integer)
+    funcionalidade: Mapped[str] = mapped_column(String(30))
+    tokens: Mapped[int] = mapped_column(Integer)
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
 
 
 class Pedido(Base):

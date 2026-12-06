@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -12,6 +13,7 @@ TAMANHO_MINIMO_SEGREDO_SESSAO = 32
 TAMANHO_MINIMO_CHAVE_SUPABASE = 20
 SUFIXO_HOST_SUPABASE = ".supabase.co"
 MENSAGEM_SUPABASE_URL_INVALIDA = "SUPABASE_URL deve ser https://<ref>.supabase.co"
+FORMATO_CHAVE_GROQ = re.compile(r"[A-Za-z0-9_-]{20,200}")
 
 
 def normalizar_url_banco(url: str, nome_variavel: str = "DATABASE_URL") -> str:
@@ -61,6 +63,8 @@ class Configuracoes(BaseSettings):
     supabase_chave_secreta: SecretStr | None = Field(
         default=None, validation_alias="SUPABASE_CHAVE_SECRETA"
     )
+    # IA opcional: sem uma chave válida o app sobe e só a IA fica indisponível.
+    groq_api_key: SecretStr | None = Field(default=None, validation_alias="GROQ_API_KEY")
 
     @field_validator("url_banco", mode="before")
     @classmethod
@@ -146,6 +150,18 @@ class Configuracoes(BaseSettings):
         if len(valor_limpo) < TAMANHO_MINIMO_CHAVE_SUPABASE:
             # Mensagem fixa: o valor recebido nunca aparece no erro.
             raise ValueError("SUPABASE_CHAVE_SECRETA parece incompleta")
+        return valor_limpo
+
+    @field_validator("groq_api_key", mode="before")
+    @classmethod
+    def validar_groq_api_key(cls, valor: object) -> str | None:
+        # Chave mal colada não derruba a subida: apenas desliga a IA. O formato restrito
+        # também impede quebra de linha no cabeçalho da chamada.
+        if not isinstance(valor, str):
+            return None
+        valor_limpo = valor.strip()
+        if FORMATO_CHAVE_GROQ.fullmatch(valor_limpo) is None:
+            return None
         return valor_limpo
 
 
