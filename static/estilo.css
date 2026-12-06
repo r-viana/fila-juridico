@@ -854,3 +854,52 @@ button.botao-perigo:disabled {
     white-space: normal;
   }
 }
+
+/* ------------------------------------------------------------------ Popup "Como usar" */
+
+.popup-ajuda {
+  max-width: 34rem;
+  width: calc(100% - 2rem);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--contorno);
+  border-radius: 6px;
+  color: var(--tinta);
+}
+
+.popup-ajuda::backdrop {
+  background: rgba(22, 35, 47, 0.55);
+}
+
+.popup-ajuda h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+.popup-ajuda h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.popup-ajuda ul,
+.popup-ajuda ol {
+  margin: 0.25rem 0 1rem;
+  padding-left: 1.3rem;
+}
+
+.popup-ajuda li {
+  margin-bottom: 0.35rem;
+}
+
+.botao-ajuda {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 2;
+  border-color: var(--acao);
+  border-radius: 999px;
+  color: var(--acao);
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(22, 35, 47, 0.3);
+}

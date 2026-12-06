@@ -104,7 +104,13 @@ TIPOS_DEMANDA: tuple[TipoDemanda, ...] = (
             CampoDemanda(
                 "cnpj", "CNPJ do fornecedor", "cnpj", True, papel_conferencia="cnpj"
             ),
-            CampoDemanda("objeto", "Objeto do contrato", "texto_longo", True),
+            CampoDemanda(
+                "objeto",
+                "Objeto do contrato",
+                "texto_longo",
+                True,
+                ajuda="O que o fornecedor vai entregar ou prestar, em poucas palavras. Ex.: licença de software, consultoria tributária, locação de sala",
+            ),
             CampoDemanda(
                 "vigencia",
                 "Vigência",
@@ -121,7 +127,13 @@ TIPOS_DEMANDA: tuple[TipoDemanda, ...] = (
                 opcoes=OPCOES_SIM_NAO,
             ),
             CampoDemanda("minuta", "Minuta do contrato", "arquivo", True),
-            CampoDemanda("observacoes", "Pontos de atenção", "texto_longo", False),
+            CampoDemanda(
+                "observacoes",
+                "Pontos de atenção",
+                "texto_longo",
+                False,
+                ajuda="Algo que o Jurídico deve olhar com cuidado. Ex.: multa, renovação automática, exclusividade, prazo de pagamento",
+            ),
         ),
         checklist=(
             ItemChecklist("gestor_aprovou", "O gestor da minha área aprovou esta contratação."),
